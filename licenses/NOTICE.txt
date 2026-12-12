@@ -3,7 +3,7 @@ SoulFallCE: The Tide Bell - third-party notices
 
 CE C/C++ Toolchain and CE Libraries
 -----------------------------------
-SOULFALL uses CE Programming's C runtime (v13.0) and the shared libraries
+SoulFallCE uses CE Programming's C runtime (v13.0) and the shared libraries
 LibLoad, GraphX, KeypadC and FileIOC. The distributed AppVars are unmodified
 v15.0 builds. These components and their use are covered by the GNU Lesser
 General Public License, version 3 (or later where specified upstream). See

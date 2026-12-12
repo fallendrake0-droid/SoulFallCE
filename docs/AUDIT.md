@@ -1,5 +1,7 @@
 # SoulFallCE 1.1 — Phase 1 audit
 
+> Historical record for the [1.1 source and program](../release/SoulFallCE-1.1.zip). In 2.1 the transfer file name and test targets changed. See the [current build guide](BUILD.md) and [Phase 2 report](ENGINE.md).
+
 **Scope:** preserve the existing TI-84 Plus CE game, fix reproducible faults, and verify the development and transfer path. This is a 0.1 bug-fix increment from **1.0**, not a new gameplay release. The target remains TI-OS **5.3.6.0022**. See [BUILD.md](BUILD.md) for commands.
 
 ## Inventory and baseline

@@ -19,7 +19,8 @@ INSTALL
    keypadc.8xv     KEYPADC
    fileioc.8xv     FILEIOC
 
-3. Send SOULFALLCE.8xp to RAM. Do not send the ZIP, source, or text files.
+3. Send SOULFALLCE.8xp to RAM. It appears as SOULFALL on the calculator
+   (eight-character limit). Do not send the ZIP, source, or text files.
    Windows/macOS: TI Connect CE > Calculator Explorer > Send.
    Chromebook: use TI Connect CE for ChromeOS if available; send the four
    files individually, not clibs.8xg. If USB is blocked, use another host.
@@ -38,13 +39,18 @@ ACT builds trust. Read the hint, dodge the sparks with your gold light, and
 try MERCY > Spare when all trust boxes fill. FIGHT: tap confirm when the
 marker crosses the mint stripe. Hits reset trust. ITEM uses a bun or tea.
 
+ENGINE TEST
+Select Engine test on the title menu. Hold any arrows, 2nd or ENTER to
+light up those keys. The frame number should advance. Target is the chosen
+update rate, not a measured FPS. DEL returns to title; CLEAR exits.
+
 SAVE AND QUIT
 While walking, press CLEAR, choose Save and confirm. Wait for 'Saved'.
 There is one manual checkpoint, not an autosave. Select Go to title and
 confirm, then CLEAR at the title exits. Choose Continue to resume.
 
 SFCEVA and SFCEVB are alternating save AppVars, not installation files.
-Existing 1.0 saves are compatible. Back up both before clearing RAM.
+Existing 1.0/1.1 saves are compatible. Back up both before clearing RAM.
 'Backup found' means one copy is usable: Continue, check progress, then
 save again. If saving fails, don't assume changes stuck.
 
@@ -52,7 +58,10 @@ OPTIONAL: REBUILD FROM SOURCE
 Use x86-64 Debian Linux, GNU Make, Python 3 and CEdev v13.0 from
 https://github.com/CE-Programming/toolchain/releases/tag/v13.0
 Add CEdev/bin to PATH. In source/ run make clean && make, then use
-bin/SOULFALLCE.8xp. Run make check with GCC for host logic tests.
+bin/SOULFALLCE.8xp. Run make test with GCC for the Linux assertion tests.
+For the optional CEmu test, set AUTOTESTER_LIBS_DIR to this ZIP's extracted
+libraries/ directory and AUTOTESTER_ROM to your own 5.3.6.0022 ROM file.
+Use absolute paths and a clean test state, then run make test-rom.
 
 The game was exercised in an eZ80 emulator core with simulated OS calls,
 not on physical hardware or a TI-OS ROM. See licenses/NOTICE.txt for the

@@ -1,6 +1,6 @@
-# Building SoulFallCE 1.1
+# Building SoulFallCE 2.1
 
-This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-1.1.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 1 audit](AUDIT.md) records the build environment, tests and limits of the measurements.
+This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-2.1.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 2 report](ENGINE.md) records the build environment, tests and limits of the measurements.
 
 ## Install CEdev on Debian Linux
 
@@ -45,37 +45,38 @@ In the directory containing `Makefile`, `VERSION`, `src/` and `tools/` (the ZIP'
 ```sh
 make version
 make clean
-make check
+make test
 make
 make debug
-sha256sum bin/SOULFALL.8xp bin/debug/SOULFALL.8xp
+sha256sum bin/SOULFALLCE.8xp bin/debug/SOULFALLCE.8xp
 ```
 
 | Command | Result |
 | --- | --- |
-| `make` / `make release` | `bin/SOULFALL.8xp`, ZX0 packed, ready to send to **RAM** |
-| `make debug` | `bin/debug/SOULFALL.8xp`, uncompressed, with development assertions and a separate linker `.debug` file |
+| `make` / `make release` | `bin/SOULFALLCE.8xp`, ZX0 packed, ready to send to **RAM** |
+| `make debug` | `bin/debug/SOULFALLCE.8xp`, uncompressed, with drawing assertions, a frame-tick readout in Engine test and a separate `.debug` file |
+| `make FPS=25` | Rebuild release for 25 updates/s. Use an integer from 20 to 30; plain `make` defaults to 30. The game uses fixed steps, so changing the rate also changes speed. |
 | `make -j2 all debug` | Both variants, with separate object directories |
 | `make -B V=1` | Forced, verbose release rebuild showing compiler, include paths, assembly/link and conversion commands |
 | `make clean` | Removes `obj/`, `bin/` (including any ZIP there) and `build/check`; preserves `build/libraries/` and `release/` |
-| `make check` | GCC host tests with AddressSanitizer and UndefinedBehaviorSanitizer, not a substitute calculator build |
-| `make test` | Builds and verifies release first, then invokes CEdev's CEmu autotester with your own ROM (below) |
+| `make test` / `make check` | GCC host assertions with AddressSanitizer and UndefinedBehaviorSanitizer. No CEdev, calculator or ROM required. |
+| `make test-rom` | Builds and verifies release first, then runs CEdev's CEmu autotester with your own ROM (below). This was the `test` target in 1.1. |
 
-`clean` and `check` work without CEdev. The host build uses only the device-independent game logic and the fake FileIOC interface in `tests/fakes/`. It covers menus, text, collision, doors, equipment, seven dodge patterns, combat, all four endings, save validation, simulated I/O failures and generation wrap. It does not test GraphX, the real keypad, TI-OS or USB.
+`clean` also works without CEdev. `make test` runs the runtime and game logic in `build/check`. Only the host compiler sees `tests/fakes/` (clock, KeypadC and FileIOC) and the rendering hooks in `tests/test_engine.c`. The suite checks lifecycle and failure paths, scan and draw counts, simultaneous input, wraparound, pacing, pause/resume, invalid states, menus, dialogue, movement, seven dodge patterns, all four endings and damaged or interrupted saves. It does not execute GraphX, the physical keypad, TI-OS or USB.
 
-Both native variants include the icon and use the same calculator name, `SOULFALL`. Only transfer **one** `.8xp` and the four AppVars. `.bin` is the linker image; `.map` lists hexadecimal section sizes and symbols. CEdev v13 uses `-g0` even for debug, so do not expect source-level stepping from `.debug`.
+**Why two names?** CEdev's `TARGET8XP` sets the computer file name. Its `NAME` supplies `convbin -n`: TI variable names have only eight bytes, so the converter rejects a ten-character name. Both builds include the icon and appear as `SOULFALL` on the device. The raw image and map retain the SDK's `SOULFALL` base name. Only transfer **one** `.8xp` and the four AppVars. `.bin` is the linker image; `.map` lists hexadecimal section sizes and symbols. CEdev v13 uses `-g0` even for debug, so do not expect source-level stepping from `.debug`.
 
 ### Inspect the result
 
 ```sh
 python3 tools/verify.py
 python3 tools/verify.py --debug
-wc -c bin/SOULFALL.8xp bin/SOULFALL.bin bin/debug/SOULFALL.8xp
+wc -c bin/SOULFALLCE.8xp bin/SOULFALL.bin bin/debug/SOULFALLCE.8xp
 grep -E '^\.(text|rodata|data|bss) ' bin/SOULFALL.map
 sort -k2,2nr obj/src/*.su | head -10
 ```
 
-The verifier runs automatically on native builds, including an up-to-date one. It checks the single-program container, lengths, name, type, RAM flag, native marker, jump, icon header, version and TI checksum. It compares the uncompressed bytes or decoded ZX0 stream with the linker image and checks the v13 decompression code, addresses and sizes. It is **not** an emulator. `.su` lists individual compiler stack frames, not the deepest call chain. A data-only file such as `enemies.c` produces no `.su`.
+For the standard 30 Hz build expect **20,604 B** release and **39,006 B** debug. The [runtime report](ENGINE.md) includes hashes, section lengths and the stack/memory interpretation. The verifier runs automatically on native builds, including an up-to-date one. It checks the single-program container, lengths, name, type, RAM flag, native marker, jump, icon header, version and TI checksum. It compares the uncompressed bytes or decoded ZX0 stream with the linker image and checks the v13 decompression code, addresses and sizes. It is **not** an emulator. `.su` lists individual compiler stack frames, not the deepest call chain. A data-only file such as `enemies.c` produces no `.su`.
 
 ### If a build fails
 
@@ -88,26 +89,28 @@ The verifier runs automatically on native builds, including an up-to-date one. I
 Use a fresh dump of your **own TI-84 Plus CE with OS 5.3.6.0022**. No ROM or saved emulator state is included. Start with no `SFCEVA` or `SFCEVB`. From a checkout:
 
 ```sh
-unzip -o release/SoulFallCE-1.1.zip 'libraries/*' -d build
+unzip -o release/SoulFallCE-2.1.zip 'libraries/*' -d build
 unset AUTOTESTER_LIBS_GROUP
 export AUTOTESTER_LIBS_DIR="$PWD/build/libraries"
 export AUTOTESTER_ROM="/absolute/path/to/your/calculator.rom"
-make test
+make test-rom
 ```
 
 In the ZIP's `source/`, skip `unzip` and use `export AUTOTESTER_LIBS_DIR="$PWD/../libraries"`. Replace the ROM path. Use the supplied libraries when comparing pixels.
 
-[autotest.json](../autotest.json) launches the program, changes text speed, starts a game, walks to the west wall, saves, exits, relaunches and checks that **Continue** restores the wall position instead of the spawn point. The nine comparisons use CRC-32C on the 8-bit VRAM page, not PNG checksums. This **ROM-based** test still needs to be run. On hardware, back up saves first, then also test two saves at different positions, a pause mid-dodge, a clean exit and Continue after relaunch.
+[autotest.json](../autotest.json) launches the program, enters Engine test, holds Left and Enter together, releases both and goes back. It then changes text speed, starts a game, walks to the west wall, saves, exits, relaunches and checks that **Continue** restores the wall position. Its **14 comparisons** use CRC-32C over 8-bit VRAM, not PNG checksums. The panel checks use rows 0–99 and 132–239 separately so the live counter cannot affect them. This **ROM-based** test still needs to be run.
+
+On hardware, back up saves first. Hold `ENTER` across launch, check the title doesn't select anything, then use `↑` from New Game and `2nd` for **Engine test**. Check the frame counter, individual and simultaneous key lights, `DEL` to title and `CLEAR` to exit. Check two saves at different positions, pausing mid-dodge, resuming and continuing after relaunch. Compare timing with the debug build; `Ticks` is the previous complete interval, not a CPU usage or FPS meter.
 
 ## Repackage from a checkout
 
 Use the ZIP's `libraries/` directory or the extracted folder containing the individual [v15.0 AppVars](https://github.com/CE-Programming/libraries/releases/download/v15.0/clibs_separately_in_zip.zip). No network is needed when reusing the player ZIP.
 
 ```sh
-make
-unzip -o release/SoulFallCE-1.1.zip 'libraries/*' -d build
-python3 tools/package.py build/libraries bin/SoulFallCE-1.1.zip
-unzip -t bin/SoulFallCE-1.1.zip
+make clean && make test && make
+unzip -o release/SoulFallCE-2.1.zip 'libraries/*' -d build
+python3 tools/package.py build/libraries bin/SoulFallCE-2.1.zip
+unzip -t bin/SoulFallCE-2.1.zip
 ```
 
 The script verifies the program, the installation sheet version and the four pinned library hashes, then includes the relinkable source, notices and `SHA256SUMS` for the five transfer files. To check an extracted ZIP, run `sha256sum -c SHA256SUMS` at its root. See [third-party notices](../licenses/NOTICE.txt) for corresponding sources and relinking.

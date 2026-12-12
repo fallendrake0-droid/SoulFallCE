@@ -21,7 +21,7 @@ version:
 test: check
 
 test-rom: release
-	@test -s "$$AUTOTESTER_ROM" || { echo 'Set AUTOTESTER_ROM to your own TI-84 Plus CE dump (see docs/BUILD.md).' >&2; exit 1; }
+	@test -f "$$AUTOTESTER_ROM" && test -s "$$AUTOTESTER_ROM" || { echo 'Set AUTOTESTER_ROM to your own TI-84 Plus CE dump (see docs/BUILD.md).' >&2; exit 1; }
 	$(MAKE) --no-print-directory -f tools/ce.mk test
 
 # Host-only targets must also work with no SDK, or broken/stale .d files.

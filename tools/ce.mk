@@ -1,6 +1,6 @@
 # CEdev v13 native builds only. Use the top-level Makefile as the entry point.
 ifeq ($(shell command -v cedev-config),)
-$(error Install CEdev v13.0 and add CEdev/bin to PATH; see docs/BUILD.md)
+$(error Install CEdev v13.0 and add CEdev/bin to PATH; see docs/BUILD.md or the ZIP's INSTALL.txt)
 endif
 CEDEV_TOOLCHAIN := $(shell cedev-config --prefix)
 CE_MAKEFILE := $(shell cedev-config --makefile)
