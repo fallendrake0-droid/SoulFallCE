@@ -10,8 +10,8 @@ void test_engine(void);
 
 static void step(uint8_t keys) {
     static Input input;
-    input_update(&input, keys);
-    game_step(&input);
+    input_update(&input.play, keys);
+    assert(game_step(&input));
 }
 
 static void tap(uint8_t key) {

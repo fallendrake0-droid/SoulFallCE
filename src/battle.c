@@ -1,5 +1,29 @@
 #include "game.h"
 
+enum { STRIKE_END = 160, STRIKE_STEP = 4 };
+
+/* Check scene-owned indices before dispatch, including the first draw
+   after resume. The field reuses these bytes for a walking patch. */
+bool battle_ready(uint8_t scene) {
+    const Battle *b = &game.battle;
+    if (b->id >= KEEPERS || b->turn >= ATTACK_CYCLE || b->command >= COMMAND_ROWS)
+        return false;
+    const Enemy *e = &enemies[b->id];
+    /* Evaluate both bounds: v13 otherwise computes the table address twice. */
+    if ((b->hp > e->hp) | (b->trust > e->steps)) return false;
+    if (scene == RESPONSE) {
+        if (b->outcome == BROKEN) return !b->hp;
+        return b->outcome <= ESCAPED && b->hp;
+    }
+    if (!b->hp) return false;
+    if (scene == STRIKE) return b->cursor <= STRIKE_END && b->cursor % STRIKE_STEP == 0;
+    if (scene == DODGE) {
+        const Soul *s = &b->soul;
+        return s->pattern < PATTERNS && s->tick < s->limit && s->count <= SHOT_LIMIT;
+    }
+    return true;
+}
+
 static void commands(void) {
     screen(COMMAND);
     game.row = game.battle.command;
@@ -39,10 +63,10 @@ static void resolve(void) {
 
 static void strike(void) {
     Battle *b = &game.battle;
-    int d = b->cursor - 80;
+    int d = b->cursor - STRIKE_END / 2;
     if (d < 0) d = -d;
     /* The whole mint stripe, not just its exact centre, is perfect. */
-    uint8_t damage = d <= 8 ? 13 : (uint8_t)(3 + ((80 - d) >> 3));
+    uint8_t damage = d <= 8 ? 13 : (uint8_t)(3 + ((STRIKE_END / 2 - d) >> 3));
     if (game.p.charm == LENS) damage += 2;
     b->trust = 0; /* A hit breaks trust, even after mercy was unlocked. */
     if (damage >= b->hp) {
@@ -94,9 +118,9 @@ void battle_step(uint8_t keys, uint8_t press) {
     switch (game.scene) {
     case STRIKE:
         if (press & OK) strike(); /* Test the marker actually on the LCD. */
-        else if (b->cursor == 160) response("The light goes wide!", COUNTER);
+        else if (b->cursor == STRIKE_END) response("The light goes wide!", COUNTER);
         else {
-            b->cursor += 4;
+            b->cursor += STRIKE_STEP;
             game.redraw = MOTION;
         }
         break;
@@ -118,12 +142,12 @@ void battle_step(uint8_t keys, uint8_t press) {
                 game.p.hp = max_hp(&game.p);
                 battle_start(b->id);
             }
-        } else select_row(press, 2);
+        } else select_row(press);
         break;
     default:
         if ((press & BACK) && game.scene != COMMAND) commands();
         else if (press & OK) action();
-        else select_row(press, game.scene == COMMAND ? 4 : 2);
+        else select_row(press);
         break;
     }
 }

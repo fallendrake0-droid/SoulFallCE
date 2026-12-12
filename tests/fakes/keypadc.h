@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #define kb_2nd   0x20
+#define kb_Mode  0x40
 #define kb_Del   0x80
 #define kb_Enter 0x01
 #define kb_Clear 0x40

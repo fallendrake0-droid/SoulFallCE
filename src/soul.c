@@ -55,7 +55,7 @@ static void volley(Soul *s, uint8_t beat) {
 }
 
 void soul_begin(void) {
-    static const uint8_t attacks[KEEPERS][3] = {
+    static const uint8_t attacks[KEEPERS][ATTACK_CYCLE] = {
         {BREAKERS, BREAKERS, RAINFALL}, {RAINFALL, BREAKERS, RAINFALL},
         {QUILLS, RAINFALL, QUILLS}, {CROSSWIND, DUAL, CROSSWIND},
         {ORBIT, STORM, DUAL}
@@ -66,7 +66,7 @@ void soul_begin(void) {
     s->y = ARENA_H / 2;
     s->guard = s->tick = s->count = 0;
     s->pattern = attacks[b->id][b->turn];
-    if (++b->turn == 3) b->turn = 0;
+    if (++b->turn == ATTACK_CYCLE) b->turn = 0;
     s->limit = (b->id < GALE ? 132 : 164) - b->trust * 12;
     s->power = enemies[b->id].power - (game.p.charm == SHELL) - !!(game.settings & GENTLE);
     screen(DODGE);

@@ -153,7 +153,7 @@ void talk_step(uint8_t press) {
     uint8_t choice = game.talk.choice;
     if (choice && game.talk.shown == game.talk.length) {
         if (press & BACK) { screen(FIELD); return; }
-        if (select_row(press, 2)) return;
+        if (select_row(press)) return;
     }
     if (!step_text(press)) return;
     if (choice == LETTER) {

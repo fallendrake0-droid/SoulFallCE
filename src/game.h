@@ -37,7 +37,8 @@ extern Game game;
 void screen(uint8_t scene);
 void title_screen(void);
 void game_init(void);
-void game_step(const Input *input);
-bool select_row(uint8_t press, uint8_t count);
+/* False signals a rejected state, not a user-requested EXIT. */
+bool game_step(const Input *input);
+bool select_row(uint8_t press);
 
 #endif

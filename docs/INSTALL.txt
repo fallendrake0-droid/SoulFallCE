@@ -1,4 +1,4 @@
-SoulFallCE: The Tide Bell                                  Version 2.1
+SoulFallCE: The Tide Bell                                  Version 3.1
 An original adventure for the colour TI-84 Plus CE (320 x 240, eZ80)
 
 Target: TI-OS 5.3.6.0022. No OS change, shell, Python app or computer-side
@@ -41,8 +41,10 @@ marker crosses the mint stripe. Hits reset trust. ITEM uses a bun or tea.
 
 ENGINE TEST
 Select Engine test on the title menu. Hold any arrows, 2nd or ENTER to
-light up those keys. The frame number should advance. Target is the chosen
-update rate, not a measured FPS. DEL returns to title; CLEAR exits.
+light up those keys. Target is the chosen update rate, not a measured FPS.
+Tap MODE to pause. The displayed frame number stops, but the key lights
+still work. Tap MODE again to show the current frame. Running or paused,
+DEL returns to the title and CLEAR exits. This test does not save.
 
 SAVE AND QUIT
 While walking, press CLEAR, choose Save and confirm. Wait for 'Saved'.
@@ -50,7 +52,7 @@ There is one manual checkpoint, not an autosave. Select Go to title and
 confirm, then CLEAR at the title exits. Choose Continue to resume.
 
 SFCEVA and SFCEVB are alternating save AppVars, not installation files.
-Existing 1.0/1.1 saves are compatible. Back up both before clearing RAM.
+1.0, 1.1 and 2.1 saves still work. Back up both before clearing RAM.
 'Backup found' means one copy is usable: Continue, check progress, then
 save again. If saving fails, don't assume changes stuck.
 

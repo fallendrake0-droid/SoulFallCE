@@ -25,13 +25,24 @@ void game_init(void) {
     game.scene = BOOT;
 }
 
-bool select_row(uint8_t press, uint8_t count) {
-    if (press & (UP | LEFT)) {
-        if (!game.row) game.row = count;
-        --game.row;
-    } else if (press & (DOWN | RIGHT)) {
-        if (++game.row == count) game.row = 0;
-    } else return false;
+/* Navigation, dispatch and resume must agree on the last valid cursor.
+   Scenes without a menu always use row zero. */
+static uint8_t last_row(uint8_t scene) {
+    static const uint8_t last[EXIT + 1] = {
+        [TITLE] = TITLE_ROWS - 1, [OPTIONS] = 2, [TALK] = 1, [PAUSED] = 4,
+        [PACK] = ITEMS - 1, [LEAVE] = 1, [COMMAND] = COMMAND_ROWS - 1,
+        [ACT] = 1, [ITEM] = ITEMS - 1, [MERCY] = 1, [FALLEN] = 1
+    };
+    if (scene == PAUSED && game.resume != FIELD) return game.resume == TEST ? 0 : 1;
+    if (scene == TALK && (!game.talk.choice || game.talk.shown != game.talk.length)) return 0;
+    return last[scene];
+}
+
+bool select_row(uint8_t press) {
+    if (!(press & ARROWS) || game.scene >= EXIT) return false;
+    uint8_t last = last_row(game.scene);
+    if (press & (UP | LEFT)) game.row = game.row ? game.row - 1 : last;
+    else game.row = game.row == last ? 0 : game.row + 1;
     game.notice = NULL;
     game.redraw = MOTION;
     return true;
@@ -39,7 +50,7 @@ bool select_row(uint8_t press, uint8_t count) {
 
 static void title_step(uint8_t press) {
     if (press & (CLEAR | BACK)) screen(EXIT);
-    else if (!(press & OK)) select_row(press, TITLE_ROWS);
+    else if (!(press & OK)) select_row(press);
     else switch (game.row) {
     case 0: new_game(); introduction(); break;
     case 1:
@@ -56,28 +67,53 @@ static void title_step(uint8_t press) {
     }
 }
 
+static void test_step(const Input *input) {
+    uint8_t press = input_pressed(&input->play);
+    if (press & CLEAR) screen(EXIT);
+    else if (press & BACK) {
+        screen(TITLE);
+        game.row = TEST_ROW;
+    } else if (input_pressed(&input->aux) & AUX_MODE) {
+        game.resume = TEST;
+        game.resume_row = 0;
+        screen(game.scene == TEST ? PAUSED : TEST);
+        game.redraw = MOTION; /* Same panel on both sides of the transition. */
+    } else if (game.scene == TEST || (input->play.changed & (ARROWS | OK))) {
+        game.redraw = MOTION; /* While paused, only key lights can change. */
+    }
+}
+
 static bool can_pause(uint8_t scene) {
     return scene == FIELD || scene == TALK || (scene >= COMMAND && scene <= DODGE);
 }
 
-static bool valid_resume(void) {
-    uint8_t scene = game.resume;
-    if (!can_pause(scene)) return false;
-    if (scene == COMMAND) return game.resume_row < 4;
-    if (scene == TALK || (scene >= ACT && scene <= MERCY)) return game.resume_row < 2;
-    return game.resume_row == 0;
+static bool valid_scene(uint8_t scene, uint8_t row) {
+    if (scene > EXIT || (row && row > last_row(scene))) return false;
+    /* Resume draws immediately, before the restored scene's next update.
+       TALK may repaint the field and RESPONSE can return directly to it. */
+    if (scene == FIELD || scene == TALK || scene == RESPONSE) {
+        if (!game.p.hp || game.p.room >= ROOM_COUNT || game.p.charm > LENS) return false;
+        if (scene == FIELD) return true;
+        if (!game.talk.page || game.talk.shown > game.talk.length) return false;
+        if (scene == TALK) return game.talk.speaker && game.talk.choice <= FINAL;
+    }
+    if (scene >= COMMAND && scene <= FALLEN) return battle_ready(scene);
+    if (scene == ENDING) return game.ending <= WATCH;
+    return true;
+}
+
+static bool valid_resume(uint8_t scene) {
+    if (game.resume == TEST) return scene == PAUSED && !game.resume_row;
+    if (scene == PACK && game.resume != FIELD) return false;
+    return can_pause(game.resume) && valid_scene(game.resume, game.resume_row);
 }
 
 static void pause_step(uint8_t press) {
-    if (!valid_resume()) {
-        screen(EXIT);
-        return;
-    }
     bool field = game.resume == FIELD;
     if ((press & (BACK | CLEAR)) || (!game.row && (press & OK))) {
         screen(game.resume);
         game.row = game.resume_row;
-    } else if (!(press & OK)) select_row(press, field ? 5 : 2);
+    } else if (!(press & OK)) select_row(press);
     else if (!field || game.row == 4) screen(LEAVE);
     else if (game.row == 1) screen(PACK);
     else if (game.row == 2) {
@@ -89,26 +125,25 @@ static void pause_step(uint8_t press) {
     }
 }
 
-void game_step(const Input *input) {
-    uint8_t keys = input->held, press = input->pressed;
+bool game_step(const Input *input) {
+    uint8_t keys = input->play.held, press = input_pressed(&input->play);
     game.redraw = STILL;
     uint8_t scene = game.scene;
+    if (!valid_scene(scene, game.row) ||
+        (scene >= PAUSED && scene <= LEAVE && !valid_resume(scene))) {
+        screen(EXIT);
+        return false;
+    }
     if (((press & CLEAR) && can_pause(scene)) || ((press & BACK) && scene == COMMAND)) {
         game.resume = scene;
         game.resume_row = game.row;
         screen(PAUSED);
-        return;
+        return true;
     }
     switch (scene) {
     case BOOT: title_screen(); break;
     case TITLE: title_step(press); break;
-    case TEST:
-        if (press & CLEAR) screen(EXIT);
-        else if (press & BACK) {
-            screen(TITLE);
-            game.row = TEST_ROW;
-        } else game.redraw = MOTION; /* Live counter and key indicators. */
-        break;
+    case TEST: test_step(input); break;
     case OPTIONS:
         if ((press & (BACK | CLEAR)) || (game.row == 2 && (press & OK))) {
             screen(TITLE);
@@ -116,7 +151,7 @@ void game_step(const Input *input) {
         } else if (game.row != 2 && (press & (OK | LEFT | RIGHT))) {
             game.settings ^= game.row ? GENTLE : INSTANT;
             game.redraw = MOTION;
-        } else select_row(press & (UP | DOWN), 3);
+        } else select_row(press & (UP | DOWN));
         break;
     case CREDITS:
         if (press & (OK | BACK | CLEAR)) {
@@ -126,7 +161,10 @@ void game_step(const Input *input) {
         break;
     case FIELD: world_step(keys, press); break;
     case TALK: talk_step(press); break;
-    case PAUSED: pause_step(press); break;
+    case PAUSED:
+        if (game.resume == TEST) test_step(input);
+        else pause_step(press);
+        break;
     case PACK:
         if (press & (BACK | CLEAR)) {
             screen(PAUSED);
@@ -135,13 +173,13 @@ void game_step(const Input *input) {
             game.notice = use_item(game.row) ? "Restored HP" :
                           game.p.stock[game.row] ? "HP already full" : "None left";
             game.redraw = MOTION;
-        } else select_row(press, ITEMS);
+        } else select_row(press);
         break;
     case LEAVE:
         /* A simultaneous cancel must not discard unsaved progress. */
         if ((press & (BACK | CLEAR)) || (!game.row && (press & OK))) screen(PAUSED);
         else if (press & OK) title_screen();
-        else select_row(press, 2);
+        else select_row(press);
         break;
     case ENDING:
         if (press & (OK | BACK | CLEAR)) title_screen();
@@ -151,6 +189,6 @@ void game_step(const Input *input) {
         battle_step(keys, press);
         break;
     case EXIT: break;
-    default: screen(EXIT); break;
     }
+    return true;
 }

@@ -75,20 +75,20 @@ static void draw_dialogue(uint8_t y) {
     }
 }
 
-/* The test panel stays on both pages. After entry just copy the counter
-   and any changed keys from the drawing buffer to the screen. */
+/* Both LCD pages retain the last complete counter while paused. No extra
+   copy of the counter, panel or screen is needed in ordinary RAM. */
 static void draw_test(const Input *input, const Timing *timer, bool full) {
     static const uint8_t masks[] = {LEFT, UP, DOWN, RIGHT, SECOND, ENTER};
     static const char *const names[] = {"LEFT", "UP", "DOWN", "RIGHT", "2nd", "ENTER"};
+    _Static_assert(sizeof masks == sizeof names / sizeof names[0], "Missing key label");
+    bool paused = game.scene == PAUSED;
     if (full) {
         night_sky();
         center(160, 14, FOAM, "SOULFALLCE");
         heading(32, "ENGINE TEST");
         rect(22, 61, 276, 86, INK);
         frame(24, 63, 272, 82, GOLD);
-        center(160, 77, MINT, "Engine status: Running");
         rect(44, 94, 232, 1, DENIM);
-        text(48, 104, IVORY, "State: TEST");
         text(176, 104, IVORY, "Target: ");
         gfx_PrintUInt(timer->fps, 1);
         gfx_PrintString(" Hz");
@@ -97,26 +97,40 @@ static void draw_test(const Input *input, const Timing *timer, bool full) {
         text(176, 124, LILAC, "Ticks:");
 #endif
         center(160, 160, IVORY, "Hold keys to light them up");
-        footer("DEL: title       CLEAR: exit");
+        footer("MODE: pause/resume   DEL: title   CLEAR: exit");
     }
-    rect(97, 124, 64, 8, INK);
-    gfx_SetTextFGColor(SUN);
-    gfx_SetTextXY(97, 124);
-    gfx_PrintUInt(timer->frames, 1);
+    if (full || game.scene != previous_scene) {
+        if (!full) {
+            rect(44, 77, 232, 8, INK);
+            rect(48, 104, 120, 8, INK);
+        }
+        center(160, 77, paused ? SUN : MINT, paused ? "Engine status: Paused" : "Engine status: Running");
+        text(48, 104, IVORY, paused ? "State: PAUSED" : "State: TEST");
+        if (!full) {
+            gfx_BlitRectangle(gfx_buffer, 44, 77, 232, 8);
+            gfx_BlitRectangle(gfx_buffer, 48, 104, 120, 8);
+        }
+    }
+    if (!paused) {
+        rect(97, 124, 64, 8, INK);
+        gfx_SetTextFGColor(SUN);
+        gfx_SetTextXY(97, 124);
+        gfx_PrintUInt(timer->frames, 1);
 #ifdef DEBUG
-    rect(225, 124, 48, 8, INK);
-    gfx_SetTextXY(225, 124);
-    if (timer->delta <= UINT16_MAX) gfx_PrintUInt((unsigned)timer->delta, 1);
-    else gfx_PrintString(">65535");
-    if (!full) gfx_BlitRectangle(gfx_buffer, 225, 124, 48, 8);
+        rect(225, 124, 48, 8, INK);
+        gfx_SetTextXY(225, 124);
+        if (timer->delta <= UINT16_MAX) gfx_PrintUInt((unsigned)timer->delta, 1);
+        else gfx_PrintString(">65535");
+        if (!full) gfx_BlitRectangle(gfx_buffer, 225, 124, 48, 8);
 #endif
-    if (!full) gfx_BlitRectangle(gfx_buffer, 97, 124, 64, 8);
-    uint8_t changed = input->pressed | input->released;
+        if (!full) gfx_BlitRectangle(gfx_buffer, 97, 124, 64, 8);
+    }
+    uint8_t changed = input->play.changed;
     if (!full && !changed) return;
     for (uint8_t i = 0; i < sizeof masks; ++i) {
         if (!full && !(changed & masks[i])) continue;
         int x = 24 + 46 * i;
-        bool on = input->held & masks[i];
+        bool on = input->play.held & masks[i];
         rect(x, 179, 42, 22, on ? MINT : BLUE);
         center(x + 21, 186, on ? INK : FOAM, names[i]);
         if (!full) gfx_BlitRectangle(gfx_buffer, (unsigned)x, 179, 42, 22);
@@ -133,9 +147,18 @@ void render(const Input *input, const Timing *timer) {
     uint8_t box_y = game.p.y < 80 ? 217 - BOX_H : 23;
     switch (game.scene) {
     case TITLE: draw_title(); break;
+    case PAUSED:
+        if (game.resume != TEST) {
+            draw_pause();
+            break;
+        }
+        /* fall through */
     case TEST:
         draw_test(input, timer, full);
-        if (!full) return;
+        if (!full) {
+            previous_scene = game.scene;
+            return;
+        }
         break;
     case OPTIONS: draw_settings(); break;
     case CREDITS: draw_credits(); break;
@@ -144,7 +167,7 @@ void render(const Input *input, const Timing *timer) {
         if (full && !box) draw_field(true);
         draw_dialogue(box_y);
         break;
-    case PAUSED: case LEAVE: case PACK: draw_pause(); break;
+    case LEAVE: case PACK: draw_pause(); break;
     case ENDING: draw_ending(); break;
     case COMMAND: case ACT: case ITEM: case MERCY:
     case STRIKE: case RESPONSE: case DODGE: case FALLEN:

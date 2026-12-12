@@ -17,16 +17,15 @@ bool engine_init(unsigned fps) {
 bool engine_run(void) {
     if (!active || game.scene != BOOT) return false;
     Input input = {0};
-    while (game.scene != EXIT) {
-        uint8_t held = input_scan();
-        if (game.scene == BOOT) input.held = held; /* Ignore launch edges. */
-        input_update(&input, held);
-        game_step(&input);
-        if (game.scene == EXIT) break;
+    do {
+        input_scan(&input);
+        /* Sample launch holds, but do not generate menu presses. */
+        if (game.scene == BOOT) input.play.changed = input.aux.changed = 0;
+        if (!game_step(&input)) return false;
+        if (game.scene == EXIT) return true;
         if (game.redraw != STILL) render(&input, &timer);
-        if (!timing_finish(&timer)) return false;
-    }
-    return true;
+    } while (timing_finish(&timer));
+    return false;
 }
 
 void engine_shutdown(void) {

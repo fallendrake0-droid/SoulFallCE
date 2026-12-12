@@ -2,15 +2,17 @@
 
 SoulFallCE is a lightweight, performance-optimised Undertale-inspired RPG for the TI-84 Plus CE, written in C using the CE C/C++ Toolchain.
 
-The Tide Bell cracked last night, and its voice fell into your lamp. Carry it back to the tower across seven rooms, meet five keepers and decide who gets to hear the morning. You can finish without landing a single hit.
+**[Download SoulFallCE 3.1](release/SoulFallCE-3.1.zip)** · [Install](docs/INSTALL.txt) · [Engine test](#engine-test) · [Build on Debian](#develop-on-debian-linux) · [Measurements](docs/ENGINE.md)
 
-**[Download SoulFallCE 2.1](release/SoulFallCE-2.1.zip)** · [Quick install](docs/INSTALL.txt) · [Build on Debian](#develop-on-debian-linux) · [Engine measurements](docs/ENGINE.md)
+**Phase 2: core engine.** Version 3.1 adds a pause control to the engine test and validates scene data before an update or resume can use it. The existing **Tide Bell** adventure is still playable. This release adds no story, maps or encounters. The native program ran in the CEmu core with simulated OS calls. **A physical calculator and a TI-OS ROM have not been tested.**
+
+The Tide Bell cracked last night, and its voice fell into your lamp. Carry it back to the tower across seven rooms, meet five keepers and decide who gets to hear the morning. You can finish without landing a single hit.
 
 ![SoulFallCE title screen with a lighthouse and the New Game menu](docs/images/title.png) ![The three chimes and sleeping keeper in Bellwood](docs/images/bellwood.png)
 
 ## Install on a TI-84 Plus CE
 
-The only target is the **TI-84 Plus CE, TI-OS 5.3.6.0022**, with an eZ80 CPU, 320×240 colour display and physical keypad. After transfer the game runs on the calculator alone. No OS update, shell, Python app or compiler is needed to play on that version. This is a native program, not TI-BASIC. It is not for the monochrome TI-84 Plus or the TI-84 Plus C Silver Edition. [Stock OS 5.5 and later do not directly run native C programs.](https://github.com/CE-Programming/toolchain/blob/v15.0/docs/static/getting-started.rst)
+The only target is the **TI-84 Plus CE, TI-OS 5.3.6.0022**, with an eZ80 CPU, 320×240 colour display and physical keypad. The game is designed to run on the calculator alone, without an OS update, shell, Python app or compiler on that version. This is a native program, not TI-BASIC. It is not for the monochrome TI-84 Plus or the TI-84 Plus C Silver Edition. [Stock OS 5.5 and later do not directly run native C programs.](https://github.com/CE-Programming/toolchain/blob/v15.0/docs/static/getting-started.rst)
 
 1. **Back up your calculator.** Download the ZIP above (on GitHub, use **Download raw file**) and extract it. Turn on the calculator and connect it with a USB data cable.
 2. **Send these five files.** Use the transfer tool for your computer below. The ZIP includes the four shared libraries; keep any newer compatible copies you already have. Do not send the ZIP itself or the `source` folder.
@@ -39,8 +41,9 @@ The only target is the **TI-84 Plus CE, TI-OS 5.3.6.0022**, with an eZ80 CPU, 32
 | --- | --- |
 | Arrows | Walk, dodge or change the highlighted choice. Hold to move; tap for menu steps. |
 | `2nd` or `ENTER` | Inspect, confirm, reveal the current text page, advance, or stop the FIGHT marker. |
-| `DEL` | Back out of a submenu or cancel a dialogue choice. At the battle command row, pause. At the title, quit. |
-| `CLEAR` | Pause or resume. From the title or Engine test, exit to the calculator. |
+| `DEL` | Back out of a submenu or cancel a dialogue choice. At the battle command row, pause. From Engine test, return to the title. At the title, quit. |
+| `CLEAR` | Pause or resume the adventure. From the title or Engine test, exit to the calculator. |
+| `MODE` | In Engine test only, pause or resume the counter display. |
 
 Walk up to a spark and watch the prompt at the bottom. Talk to Pip before heading east from Wreck Beach. Follow the mint arrows between rooms; inspect a closed gate for a clue. The spring in Lamplow restores all HP.
 
@@ -63,28 +66,31 @@ In **Options**, turn on **Text: instant** or **Tide: gentle** (less damage, long
 
 - **While walking**, press `CLEAR` → **Save** → `2nd`. Look for **Saved**. There is **one manual checkpoint**, no autosave. You can pause dialogue and battles, but you must return to the field to save.
 - Choose **Go to title** and confirm. Use **Continue** to load, or `CLEAR` at the title to quit. **New Game** doesn't erase your checkpoint unless you save over it.
-- Version 2.1 still uses the 1.0/1.1 save format. Saves alternate between `SFCEVA` and `SFCEVB`. These are not installation files. **Back up both AppVars if present**, particularly before clearing RAM. New writes go to RAM, not automatically to Archive.
+- Version 3.1 reads the same save format as 1.0, 1.1 and 2.1. Saves alternate between `SFCEVA` and `SFCEVB`. These are not installation files. **Back up both AppVars if present**, particularly before clearing RAM. New writes go to RAM, not automatically to Archive.
 - **Backup found** means one copy was unusable. Continue, check your progress and save again to repair the backup. **Save damaged** means neither could be loaded. Keep copies before starting over. If a save fails, do not assume progress was recorded.
 
 ## Engine test
 
-Choose **Engine test** at the bottom of the title menu with `2nd` or `ENTER`. From **New Game**, `↑` wraps straight to it. No checkpoint is opened for writing. The counter tracks completed engine frames, including time on the title screen. **Target** is the configured rate, not a measured hardware FPS reading.
+Choose **Engine test** at the bottom of the title with `2nd` or `ENTER`. From **New Game**, `↑` wraps straight to it. The test does not write a checkpoint.
 
-![Engine test with Down and Right lit at the same time](docs/images/engine-test.png)
+![Engine test running with Down and Right lit](docs/images/engine-test.png) ![Same counter paused with Left and Enter lit](docs/images/engine-paused.png)
 
-Hold arrows, `2nd` and `ENTER` individually or together. Each lit key should go dark as soon as its release is scanned. `DEL` returns to the title with **Engine test** selected; `CLEAR` exits. The debug build also shows the previous frame's actual duration in crystal ticks.
+1. **Running:** Check that the frame number advances. It counts completed engine steps since launch, including time on the title. **Target** is the configured rate, not a measured FPS reading. The debug build also displays the last frame's duration in crystal ticks.
+2. **Press, hold and release:** Try the arrows, `2nd` and `ENTER`, alone or together. The lights follow the sampled keys. Holding a menu key should not repeat its action.
+3. **Pause:** Tap `MODE`. The status changes to **Paused** and the displayed number stays put. The lights still respond. Release and press `MODE` again to resume. The number jumps to the current frame because the engine keeps polling and pacing while paused.
+4. **Leave:** Running or paused, `DEL` returns to the title with **Engine test** selected. `CLEAR` exits directly.
 
 ## Phase 2 runtime
 
-The Tide Bell adventure already existed. **2.1 adds the runtime and test panel, not new game content.** The C11 engine keeps the existing maps, encounters, four endings and manual saves. There is no separate desktop game or new graphics framework.
+The C11 runtime drives both the test and the existing adventure. There is no separate desktop game or new graphics framework.
 
 | Module in `src/` | Responsibility |
 | --- | --- |
-| `main.c`, `engine.c` | Validate the eZ80 ABI and rate, initialise once, run **input → update → render if dirty → timing**, then restore the LCD, including on a timing failure. |
-| `input.c` | One KeypadC scan per step. Three one-byte masks track held, newly pressed and released keys. The launch key seeds the first sample instead of activating a menu. |
-| `game.c` | `BOOT` checks the checkpoint and enters `TITLE`. The menu leads to `TEST` or the existing game. Pause preserves the interrupted scene and cursor. `EXIT` skips drawing and waiting. Invalid scenes cannot fall through to combat. |
-| `render.c`, `ui.c` | GraphX uses the existing LCD pages. Static menus do not redraw while idle; the test changes just its counter and affected key lights. |
-| `timing.c` | CEdev's 32,768 Hz clock, integer intervals and a bounded wait. Default **30 updates/s**; `make FPS=25` changes the target (20–30). A late redraw never triggers a burst of catch-up steps. Lower rates also slow frame-based gameplay. |
+| `main.c`, `engine.c` | Check the eZ80 ABI and rate, initialise once, run **input → update → render if dirty → timing**, then restore the LCD on exit or error. |
+| `input.c`, `input.h` | One KeypadC scan per step. Two byte-wide banks track nine keys in four bytes. Held and changed bits give independent press and release edges. Launch holds don't select a menu item. |
+| `game.c` | `BOOT` checks for a checkpoint and enters `TITLE`. The menu leads to `TEST` or the existing game. `PAUSED` retains the interrupted scene and cursor. Invalid cursors or resume targets cause a controlled exit. `EXIT` skips drawing and waiting. |
+| `render.c`, `ui.c` | GraphX uses the two LCD pages. The test copies only the counter, changed keys and status on transitions. Idle menus and an unchanged paused test do not redraw. |
+| `timing.c` | The CE's 32,768 Hz clock drives integer intervals and a bounded wait. Default **30 updates/s**; `make FPS=25` changes the target (20–30). A late redraw never triggers a burst of catch-up steps. Lower rates also slow frame-based gameplay. |
 
 See the [runtime notes and measurements](docs/ENGINE.md) for the trade-offs, rollover handling and memory budget. FileIOC still handles the two save AppVars.
 
@@ -100,7 +106,7 @@ From the checkout root (or `source/` in the player ZIP), with CEdev extracted as
 sudo apt update
 sudo apt install build-essential ca-certificates curl git python3 unzip libtinfo6 libzstd1 zlib1g
 export PATH="$HOME/ce-sdk-13/CEdev/bin:$PATH"
-make version    # SoulFallCE 2.1, CE C/C++ Toolchain v13.0
+make version    # SoulFallCE 3.1, CE C/C++ Toolchain v13.0
 make clean      # remove bin/, obj/ and build/check
 make test       # engine and game tests, GCC with ASan and UBSan
 make            # release:     bin/SOULFALLCE.8xp (ZX0)
@@ -111,11 +117,11 @@ Both builds are native and use the same calculator name, `SOULFALL` (eight-chara
 
 ## Status and verification
 
-The [2.1 ZIP](release/SoulFallCE-2.1.zip) contains the **20,604-byte** native release, CE Libraries v15.0, checksums, buildable source and notices. Earlier releases: [1.1](release/SoulFallCE-1.1.zip) and [1.0](release/SoulFallCE-1.0.zip). The [Phase 1 audit](docs/AUDIT.md) describes 1.1.
+The [3.1 ZIP](release/SoulFallCE-3.1.zip) contains the **21,312-byte** native release, CE Libraries v15.0, checksums, buildable source and notices. Earlier releases: [2.1](release/SoulFallCE-2.1.zip), [1.1](release/SoulFallCE-1.1.zip) and [1.0](release/SoulFallCE-1.0.zip). The [Phase 1 audit](docs/AUDIT.md) describes 1.1.
 
-- **Linux:** 12 test groups passed, including every transition between the 256 key masks, clock rollover, shutdown, all four routes and save failures. `make check` is an alias for the same host suite.
-- **Calculator builds:** CEdev v13 release and debug passed native format, checksum and payload comparisons. The release map shows **360 bytes of writable static data** for the engine and game combined. That is **not** total RAM use: the expanded image, libraries, stack and OS also need room.
-- **CEmu core with simulated OS calls:** the native program reached all four endings, passed the engine and save screen comparisons and restored a 1.1 checkpoint. Full scene changes can take longer than one update. See [test conditions, SDK provenance and limits](docs/ENGINE.md).
-- **Not verified:** launch on a real TI-OS ROM, USB transfer, VAT/flash behaviour or timing on a physical calculator. `make test-rom` is the separate [own-ROM test](docs/BUILD.md#cemu-with-your-own-rom).
+- **Linux:** 14 test groups passed, including all 262,144 transitions between 512 input combinations, timer rollover, pause, invalid states, shutdown, four routes and save failures. `make check` runs the same suite as `make test`.
+- **Native builds:** CEdev v13 release and debug passed format, checksum and payload comparisons. Both have **360 bytes of writable static data** for the engine and game combined. This is **not** total RAM use: the expanded image, libraries, stack and OS also need space.
+- **CEmu core with simulated OS calls:** The native release reproduced all four recorded routes, passed 17 screen checks and restored a 1.1 checkpoint. The 30 Hz test averaged 33.33 ms per step. Full scene changes can take longer. See [test conditions, SDK provenance and limits](docs/ENGINE.md).
+- **Not verified:** Launch on a real TI-OS ROM, USB transfer, VAT/flash behaviour, physical keypad or hardware timing. `make test-rom` is the separate [own-ROM test](docs/BUILD.md#cemu-with-your-own-rom).
 
 Game, story and pixel art: **fallendrake0-droid**. Built with CEdev, GraphX, KeypadC, FileIOC and LibLoad. The release uses **ZX0** compression. [Third-party notices and corresponding source](licenses/NOTICE.txt).

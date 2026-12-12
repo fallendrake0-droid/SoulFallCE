@@ -6,8 +6,10 @@
   "sequence": [
     "action|launch", "hashWait|newTitle",
     "key|up", "key|2nd", "hashWait|engineStatus", "hashWait|keysIdle",
-    "hold|left", "hold|enter", "hashWait|keysHeld",
+    "hold|mode", "delay|250", "hashWait|enginePaused", "release|mode",
+    "hold|left", "hold|enter", "hashWait|keysHeld", "hashWait|enginePaused",
     "release|enter", "release|left", "hashWait|keysIdle",
+    "key|mode", "hashWait|engineStatus",
     "key|del", "hashWait|testReturn", "key|down",
     "key|down", "key|down", "key|enter", "hashWait|options",
     "key|2nd", "key|del", "key|up", "key|up", "key|enter", "hashWait|intro",
@@ -24,27 +26,32 @@
     "newTitle": {
       "description": "Fresh start without a checkpoint; New Game selected",
       "start": "vram_start", "size": "vram_8_size", "timeout": 5000,
-      "expected_CRCs": ["48514C3C"]
+      "expected_CRCs": ["61D29202"]
     },
     "engineStatus": {
       "description": "Engine test header and Running status above the live counters",
       "start": "vram_start", "size": 32000,
       "expected_CRCs": ["6846CD91"]
     },
+    "enginePaused": {
+      "description": "Engine test stays paused while the key lights respond",
+      "start": "vram_start", "size": 32000,
+      "expected_CRCs": ["F34F814B"]
+    },
     "keysIdle": {
       "description": "Engine test rows 132-239 with all key lights off",
       "start": "0xD4A500", "size": 34560,
-      "expected_CRCs": ["048AB53F"]
+      "expected_CRCs": ["50621D3C"]
     },
     "keysHeld": {
       "description": "Engine test rows 132-239 with Left and Enter lit together",
       "start": "0xD4A500", "size": 34560,
-      "expected_CRCs": ["DAA12CA6"]
+      "expected_CRCs": ["8E4984A5"]
     },
     "testReturn": {
       "description": "Back to title with Engine test selected",
       "start": "vram_start", "size": "vram_8_size",
-      "expected_CRCs": ["D425A322"]
+      "expected_CRCs": ["FDA67D1C"]
     },
     "options": {
       "description": "Options, normal text and standard tide",
@@ -74,7 +81,7 @@
     "continueTitle": {
       "description": "Valid checkpoint found; Continue selected",
       "start": "vram_start", "size": "vram_8_size", "timeout": 5000,
-      "expected_CRCs": ["3EB6B2BB"]
+      "expected_CRCs": ["17356C85"]
     }
   }
 }
