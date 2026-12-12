@@ -113,7 +113,7 @@ From the checkout root (or `source/` in the player ZIP), with CEdev extracted as
 sudo apt update
 sudo apt install build-essential ca-certificates curl git python3 unzip libtinfo6 libzstd1 zlib1g
 export PATH="$HOME/ce-sdk-13/CEdev/bin:$PATH"
-make version    # SoulFallCE 5.2, CE C/C++ Toolchain v13.0
+make version    # SoulFallCE 6.2, CE C/C++ Toolchain v13.0
 make clean      # remove bin/, obj/ and build/check
 make test       # engine and game tests, GCC with ASan and UBSan
 make            # release:     bin/SOULFALLCE.8xp (ZX0)
