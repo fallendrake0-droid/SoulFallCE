@@ -1,0 +1,435 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "game.h"
+#include "save.h"
+
+void test_save(void);
+
+static void tap(uint8_t key) {
+    game_step(key);
+    game_step(0);
+}
+
+static void menus(void) {
+    game_init(OK);
+    game_step(OK); /* ENTER used to launch must not start a new game. */
+    assert(game.scene == TITLE && game.redraw == STILL);
+    game_step(DOWN);
+    for (int i = 0; i < 30; ++i) game_step(DOWN);
+    assert(game.row == 1 && game.redraw == STILL);
+    tap(OK);
+    assert(game.scene == TITLE && game.notice && game.save_state == MISSING);
+    tap(DOWN); tap(OK); tap(RIGHT); tap(DOWN); tap(OK);
+    assert(game.scene == OPTIONS && game.settings == (INSTANT | GENTLE));
+    tap(BACK); tap(DOWN); tap(OK);
+    assert(game.scene == CREDITS);
+    tap(OK); tap(DOWN);
+    assert(game.scene == TITLE && !game.row);
+    game.settings = 0;
+    tap(OK);
+    assert(game.scene == TALK && game.talk.shown < game.talk.length);
+    const char *page = game.talk.page;
+    uint8_t shown = game.talk.shown;
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.talk.shown == shown);
+    tap(BACK);
+    assert(game.scene == TALK && game.talk.page == page && game.talk.shown == shown + 2);
+    tap(OK);
+    assert(game.talk.shown == game.talk.length);
+    tap(OK);
+    assert(game.scene == TALK && game.talk.page != page);
+    for (int i = 0; i < 100; ++i) game_step(0);
+    tap(OK);
+    assert(game.scene == FIELD);
+    for (int i = 0; i < 120; ++i) game_step(LEFT);
+    assert(game.p.x == 8 && game.p.room == BEACH);
+    for (int i = 0; i < 80; ++i) game_step(UP | LEFT);
+    assert(game.p.x == 8 && game.p.y == 54); /* water, plus footprint */
+    game_step(0);
+    tap(CLEAR); tap(UP); tap(OK); tap(BACK);
+    assert(game.scene == PAUSED);
+    tap(UP); tap(OK); tap(DOWN); tap(OK);
+    assert(game.scene == TITLE);
+    puts("ok: startup key, menus, held inputs, dialogue reveal/skip, collision");
+}
+
+static void text_limits(void) {
+    /* Exercise the byte counters without drawing a deliberately oversized
+       test string. Real pages are hand-broken to fit the three-line box. */
+    char script[UINT8_MAX + 4];
+    memset(script, 'a', UINT8_MAX);
+    memcpy(script + UINT8_MAX, "\f!", 3);
+    game.settings = 0;
+    begin_text(script);
+    for (int i = 0; i < 128; ++i) assert(!step_text(0));
+    assert(game.talk.shown == UINT8_MAX);
+    assert(!step_text(OK) && game.talk.length == 1 && *game.talk.page == '!');
+    assert(!step_text(OK) && step_text(OK));
+    /* No page break: an extra character must not wrap length to zero,
+       make the scan loop forever or lose the first byte of the next page. */
+    memcpy(script + UINT8_MAX, "!?", 3);
+    game.settings = INSTANT;
+    begin_text(script);
+    assert(game.talk.shown == UINT8_MAX);
+    assert(!step_text(OK) && game.talk.length == 2 && !strcmp(game.talk.page, "!?"));
+    assert(step_text(OK));
+    game.settings = 0;
+    puts("ok: maximum-length text, final reveal tick and page boundaries");
+}
+
+static void geometry(void) {
+    for (int r = 0; r < ROOM_COUNT; ++r) {
+        const Room *room = &rooms[r];
+        bool solid[160] = {false};
+        for (const Stamp *s = room->map; s->kind; ++s) {
+            assert(TILE_X(s) + TILE_W(s) <= 256 && TILE_Y(s) + TILE_H(s) <= 160);
+            for (int y = 0; y < TILE_H(s); y += 16) {
+                for (int x = 0; x < TILE_W(s); x += 16) {
+                    uint8_t i = s->pos + y + x / 16;
+                    assert(!solid[i]);
+                    solid[i] = true;
+                }
+            }
+        }
+        for (int i = 0; i < 160; ++i)
+            assert(can_stand(r, (i % 16) * 16 + 8, i / 16 * 16 + 8) != solid[i]);
+        for (int d = 0; d < 4; ++d) {
+            uint8_t dst = room->exit[d];
+            if (dst == SEALED) continue;
+            assert(dst < ROOM_COUNT && rooms[dst].exit[d ^ 1] == r);
+            for (int i = -11; i <= 11; ++i) {
+                assert(can_stand(r, d == WEST ? 8 : d == EAST ? 248 : 128 + i,
+                                 d == NORTH ? 8 : d == SOUTH ? 152 : 80 + i));
+            }
+        }
+    }
+    puts("ok: all map rectangles, solid tiles, reciprocal and unobstructed doorways");
+}
+
+/* Solve each room on the host, then actually walk the route with arrow
+   inputs, eight two-pixel steps per tile. No position edits or unlocks. */
+static void walk_to(int tile) {
+    static const uint8_t keys[] = {LEFT, RIGHT, UP, DOWN};
+    static const int diff[] = {-1, 1, -16, 16};
+    int tx, ty;
+    assert(game.scene == FIELD);
+    if (tile >= EXIT_W) {
+        tx = tile == EXIT_W ? -1 : tile == EXIT_E ? 16 : 7;
+        ty = tile == EXIT_N ? -1 : tile == EXIT_S ? 10 : 4;
+    } else {
+        const Stamp *s = rooms[game.p.room].map;
+        while (s->kind && s->kind != tile) ++s;
+        assert(s->kind);
+        tx = TILE_X(s) / 16; ty = TILE_Y(s) / 16;
+    }
+    uint8_t route[160], came[160] = {0}, queue[160];
+    int head = 0, tail = 0, n = 0;
+    int origin = game.p.y / 16 * 16 + game.p.x / 16;
+    assert((game.p.x & 15) == 8 && (game.p.y & 15) == 8);
+    queue[tail++] = origin;
+    came[origin] = 5;
+    for (;;) {
+        assert(head < tail);
+        int pos = queue[head++];
+        if (abs(pos % 16 - tx) + abs(pos / 16 - ty) == 1) {
+            while (pos != origin) {
+                int d = came[pos] - 1;
+                route[n++] = d;
+                pos -= diff[d];
+            }
+            break;
+        }
+        for (int d = 0; d < 4; ++d) {
+            int next = pos + diff[d];
+            if (next < 0 || next >= 160 || came[next] || abs(next % 16 - pos % 16) > 1) continue;
+            if (!can_stand(game.p.room, next % 16 * 16 + 8, next / 16 * 16 + 8)) continue;
+            queue[tail++] = next;
+            came[next] = d + 1;
+        }
+    }
+    while (n) {
+        int d = route[--n];
+        for (int t = 0; t < 8; ++t) {
+            game_step(keys[d]);
+            assert(game.redraw == MOTION && can_stand(game.p.room, game.p.x, game.p.y));
+        }
+    }
+    game_step(0);
+    assert(nearby() == tile && target_name(tile) && objective());
+}
+
+static void visit(uint8_t tile) {
+    walk_to(tile);
+    tap(OK);
+    while (game.scene == TALK && !game.talk.choice) tap(OK);
+}
+
+static void door(uint8_t tile, uint8_t destination) {
+    static const uint8_t keys[] = {LEFT, RIGHT, UP, DOWN};
+    walk_to(tile);
+    tap(keys[tile - EXIT_W]);
+    assert(game.p.room == destination && can_stand(destination, game.p.x, game.p.y));
+}
+
+/* A few simple, reproducible arrow holds are enough to clear each pattern.
+   Use the same routes in combat rather than suppressing damage. */
+static uint8_t dodge_key(const Soul *s) {
+    unsigned t = s->tick;
+    switch (s->pattern) {
+    case RAINFALL: return LEFT;
+    case QUILLS: case DUAL: return UP;
+    case ORBIT: return t < 5 ? UP : LEFT;
+    case BREAKERS: case CROSSWIND: case STORM:
+        if (t < 1) return 0;
+        if (t < 3) return RIGHT;
+        if (t < 9) return UP;
+        if (t >= 45 && t < 57) return DOWN;
+        if (t >= 77 && t < 92) return UP;
+        if (t >= 108 && t < 119) return DOWN;
+        return 0;
+    default: abort();
+    }
+}
+
+static int high_water;
+static void dodge(void) {
+    Soul *s = &game.battle.soul;
+    assert(game.scene == DODGE);
+    int hp = game.p.hp, remaining = 180;
+    while (game.scene == DODGE) {
+        assert(--remaining > 0);
+        game_step(dodge_key(s));
+        assert(s->count <= SHOT_LIMIT && s->x >= 4 && s->y >= 4);
+        assert(s->x <= ARENA_W - 5 && s->y <= ARENA_H - 5);
+        if (s->count > high_water) high_water = s->count;
+        for (int i = 0; i < s->count; ++i) {
+            const Shot *p = &s->shots[i];
+            assert(p->x >= 3 && p->x < ARENA_W - 3 && p->y >= 3 && p->y < ARENA_H - 3);
+        }
+        if (game.p.hp != hp) {
+            fprintf(stderr, "hit in pattern %d tick %d at %d,%d\n", s->pattern, s->tick, s->x, s->y);
+            abort();
+        }
+    }
+    game_step(0);
+    assert(!s->count && game.scene == COMMAND);
+}
+
+static void patterns(void) {
+    int seen = 0;
+    new_game();
+    for (int i = 0; i < KEEPERS; ++i) {
+        battle_start(i);
+        for (int j = 0; j <= enemies[i].steps; ++j) {
+            game.battle.trust = j;
+            for (int k = 0; k < 3; ++k) {
+                soul_begin();
+                seen |= BIT(game.battle.soul.pattern);
+                dodge();
+            }
+        }
+    }
+    assert(seen == (1 << PATTERNS) - 1);
+    printf("ok: no-hit input routes for all %d patterns; peak %d/%d live shots\n", PATTERNS, high_water, SHOT_LIMIT);
+}
+
+static void battle_cases(void) {
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    tap(BACK);
+    assert(game.scene == PAUSED && game.resume == COMMAND);
+    tap(CLEAR);
+    assert(game.scene == COMMAND && !game.row);
+    tap(RIGHT); tap(OK); tap(RIGHT); tap(OK); /* wrong ACT */
+    assert(!game.battle.trust && game.scene == RESPONSE);
+    tap(OK);
+    assert(game.scene == DODGE);
+    Soul *s = &game.battle.soul;
+    s->shots[0] = s->shots[1] = (Shot){s->x, s->y, 0, 0};
+    s->count = 2;
+    game_step(0);
+    assert(game.p.hp == 17 && s->guard == 30);
+    tap(CLEAR);
+    int t = s->tick;
+    for (int i = 0; i < 45; ++i) game_step(0);
+    assert(game.scene == PAUSED && t == s->tick);
+    tap(BACK);
+    assert(game.scene == DODGE && s->tick == t + 1 && game.p.hp == 17);
+    while (game.scene == DODGE) game_step(0);
+    assert(game.scene == COMMAND && game.p.hp > 0);
+    game.p.hp = 1;
+    tap(RIGHT); tap(OK); tap(OK); /* use a bun */
+    assert(game.scene == RESPONSE && game.p.hp == 10 && game.p.stock[BUN] == 1);
+    tap(OK);
+    while (game.scene == DODGE) game_step(0);
+    if (game.scene != FALLEN) {
+        game.p.hp = 1;
+        tap(LEFT); tap(LEFT); tap(OK);
+        assert(game.scene == STRIKE);
+        for (int i = 0; i < 50; ++i) game_step(0);
+        assert(game.scene == RESPONSE && game.battle.hp == enemies[CLACK].hp);
+        tap(OK);
+        while (game.scene == DODGE) game_step(0);
+    }
+    assert(game.scene == FALLEN);
+    tap(OK);
+    assert(game.scene == COMMAND && game.p.hp == 20 && game.p.stock[BUN] == 2);
+    tap(LEFT); tap(OK); tap(OK); tap(OK); /* premature mercy */
+    assert(game.scene == COMMAND && !game.p.cleared);
+    tap(OK); tap(RIGHT); tap(OK); tap(OK);
+    assert(game.scene == FIELD && !game.p.cleared);
+    assert(!use_item(BUN) && game.p.stock[BUN] == 2);
+    game.p.hp = 12;
+    assert(use_item(TEA) && game.p.hp == 20 && !game.p.stock[TEA]);
+    assert(!use_item(TEA) && !use_item(ITEMS));
+    puts("ok: ACT mistakes, collisions, pause, guard, miss, death/retry, items and retreat");
+}
+
+static void equipment(void) {
+    new_game();
+    switch_charm();
+    assert(game.p.charm == NONE);
+    game.p.hp = 7;
+    game.p.caches = BIT(GROTTO);
+    game.p.letter = DELIVERED;
+    tap(CLEAR); tap(DOWN); tap(OK); tap(OK);
+    assert(game.scene == PACK && game.p.hp == 16 && game.p.stock[BUN] == 1);
+    tap(BACK); tap(DOWN); tap(OK);
+    assert(game.scene == PAUSED && game.p.charm == SHELL);
+    tap(OK); assert(game.p.charm == LENS);
+    tap(OK); assert(game.p.charm == NONE);
+    tap(OK); tap(BACK);
+    game.settings = INSTANT | GENTLE;
+    battle_start(CLACK);
+    soul_begin();
+    Soul *s = &game.battle.soul;
+    s->shots[0] = (Shot){s->x, s->y, 0, 0};
+    s->count = 1;
+    game_step(0);
+    assert(game.p.hp == 15 && s->guard == 45);
+    for (int i = 0; i < 44; ++i) game_step(0);
+    assert(game.p.hp == 15 && s->guard == 1);
+    game_step(0);
+    assert(game.p.hp == 14 && s->guard == 45);
+    game.settings = INSTANT;
+    switch_charm();
+    battle_start(VESPER);
+    tap(LEFT); tap(OK); tap(RIGHT); tap(OK); /* boss has Back, not Retreat */
+    assert(game.scene == COMMAND && game.row == 3);
+    game.battle.trust = enemies[VESPER].steps;
+    tap(RIGHT); tap(OK);
+    assert(game.scene == STRIKE);
+    while (game.battle.cursor < 72) game_step(0);
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.battle.cursor == 72);
+    tap(CLEAR); tap(OK);
+    assert(game.scene == RESPONSE && game.battle.damage == 15 && !game.battle.trust);
+    puts("ok: pack, charm cycle, gentle guard duration, boss retreat and timed hit");
+}
+
+static void settle(uint8_t id, bool spare) {
+    static const char *const acts[] = {"01", "10", "01", "101", "011"};
+    visit(KEEPER);
+    assert(game.scene == COMMAND && game.battle.id == id);
+    if (spare) {
+        tap(RIGHT);
+        for (const char *a = acts[id]; *a; ++a) {
+            tap(OK);
+            assert(game.scene == ACT);
+            if (*a == '1') tap(DOWN);
+            tap(OK); tap(OK);
+            if (a[1]) dodge();
+        }
+        assert(game.scene == COMMAND && game.row == 3);
+        tap(OK); tap(OK); tap(OK);
+    } else {
+        while (game.scene == COMMAND) {
+            int before = game.battle.hp;
+            tap(OK);
+            assert(game.scene == STRIKE);
+            while (game.battle.cursor < 80) game_step(0);
+            tap(OK);
+            assert(game.scene == RESPONSE && game.battle.damage > 0 && game.battle.hp < before);
+            tap(OK);
+            if (game.scene == DODGE) dodge();
+        }
+    }
+    assert(game.scene == FIELD && (game.p.cleared & BIT(id)));
+    assert(!!(game.p.spared & BIT(id)) == spare);
+    visit(KEEPER);
+    assert(game.scene == FIELD); /* cannot farm an encounter */
+}
+
+static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
+    title_screen();
+    if (game.row) tap(UP);
+    tap(OK); tap(OK); tap(OK);
+    assert(game.scene == FIELD && !game.p.cleared && game.p.hp == 20);
+    for (int i = 0; i < 4; ++i) game_step(UP);
+    visit(BOARD); visit(PIP);
+    assert(game.talk.choice == LETTER);
+    if (!post) tap(RIGHT);
+    tap(OK); tap(OK);
+    assert(game.p.letter == (post ? CARRIED : UNSENT));
+    visit(CACHE); visit(CACHE);
+    assert(game.p.stock[BUN] == 4);
+    door(EXIT_E, LOCKS); visit(BOARD); visit(CACHE);
+    door(EXIT_E, LOCKS); /* shut until Clack is resolved */
+    settle(CLACK, peaceful & BIT(CLACK));
+    door(EXIT_E, QUAY); visit(BOARD); visit(FEN); visit(SPRING);
+    assert(game.p.letter == (post ? DELIVERED : UNSENT));
+    assert(game.p.charm == (post ? SHELL : NONE));
+    door(EXIT_N, QUAY);
+    door(EXIT_S, WOOD); visit(BOARD); visit(KEEPER);
+    assert(game.scene == FIELD);
+    visit(RAIN); visit(FLOWER); assert(game.p.tune == 0);
+    visit(RAIN); visit(BUDDING); visit(FLOWER);
+    assert(game.p.tune == 3);
+    settle(BRIAR, peaceful & BIT(BRIAR));
+    door(EXIT_N, QUAY); door(EXIT_E, GROTTO); visit(CACHE); visit(BOARD);
+    assert(game.p.charm == LENS);
+    settle(NIB, peaceful & BIT(NIB));
+    door(EXIT_W, QUAY);
+    /* Exact checkpoint via the pause menu, title and Continue. */
+    Player checkpoint = game.p;
+    tap(CLEAR); tap(UP); tap(UP); tap(OK);
+    assert(game.scene == PAUSED && game.notice && !strcmp(game.notice, "Saved"));
+    tap(DOWN); tap(OK); tap(DOWN); tap(OK);
+    assert(game.scene == TITLE && game.row == 1);
+    tap(OK);
+    assert(game.scene == FIELD && !memcmp(&checkpoint, &game.p, sizeof checkpoint));
+    door(EXIT_N, STAIR); visit(BOARD); visit(CACHE); door(EXIT_N, STAIR);
+    settle(GALE, peaceful & BIT(GALE));
+    door(EXIT_N, CROWN); visit(BELL);
+    assert(game.scene == FIELD);
+    settle(VESPER, peaceful & BIT(VESPER));
+    assert(max_hp(&game.p) == 30 && game.p.spared == peaceful);
+    visit(BELL); tap(BACK);
+    assert(game.scene == FIELD);
+    visit(BELL);
+    if (stay) tap(RIGHT);
+    tap(OK);
+    assert(game.scene == ENDING && game.ending == ending);
+    tap(OK);
+    assert(game.scene == TITLE);
+}
+
+int main(void) {
+    test_save();
+    menus();
+    text_limits();
+    geometry();
+    patterns();
+    battle_cases();
+    equipment();
+    play(ALL_KEEPERS, true, false, CHORUS);
+    play(0, false, false, SILENCE);
+    play(BIT(NIB), false, false, ECHO);
+    play(BIT(GALE) | BIT(CLACK), true, true, WATCH);
+    tap(CLEAR);
+    assert(game.scene == QUIT);
+    puts("ok: four complete routes, all encounters and endings, checkpoint/continue, restart");
+}

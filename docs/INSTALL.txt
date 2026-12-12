@@ -1,0 +1,60 @@
+SoulFallCE: The Tide Bell                                  Version 1.1
+An original adventure for the colour TI-84 Plus CE (320 x 240, eZ80)
+
+Target: TI-OS 5.3.6.0022. No OS change, shell, Python app or computer-side
+compiler needed to play. This is a native C program, not TI-BASIC. Stock
+TI-OS 5.5+ does not launch it directly. Not for the monochrome 84+ or C SE.
+
+INSTALL
+1. Extract this ZIP. Back up your calculator, turn it on and connect it by
+   USB data cable. Leave room to unpack and run: aim for 60 KB free RAM
+   AFTER transferring SOULFALL. This is a recommendation, not a measured
+   minimum. You can check memory with 2nd, +, Mem Mgmt/Del.
+2. Send the four .8xv files in libraries/ to Archive. They are shared CE
+   libraries. Keep already installed compatible newer versions.
+
+   File            Calculator AppVar
+   libload.8xv     LibLoad
+   graphx.8xv      GRAPHX
+   keypadc.8xv     KEYPADC
+   fileioc.8xv     FILEIOC
+
+3. Send SOULFALL.8xp to RAM. Do not send the ZIP, source, or text files.
+   Windows/macOS: TI Connect CE > Calculator Explorer > Send.
+   Chromebook: use TI Connect CE for ChromeOS if available; send the four
+   files individually, not clibs.8xg. If USB is blocked, use another host.
+   Linux: use TiLP II with TI-84 Plus CE support; detect the calculator on
+   DirectLink USB, then send the local files to calculator Variables.
+4. From the 5.3.6 home screen press PRGM, select SOULFALL under EXEC, press
+   ENTER to paste prgmSOULFALL, then ENTER to run. Release ENTER. If it is
+   archived, unarchive SOULFALL (not the four libraries) in Mem Mgmt/Del.
+
+PLAY
+Arrows move and select. 2nd or ENTER confirms, inspects a nearby spark,
+reveals text or advances a page. DEL goes back. CLEAR pauses. Choose Options
+on the title for instant text or Gentle tide. Start east past Pip the moth.
+
+ACT builds trust. Read the hint, dodge the sparks with your gold light, and
+try MERCY > Spare when all trust boxes fill. FIGHT: tap confirm when the
+marker crosses the mint stripe. Hits reset trust. ITEM uses a bun or tea.
+
+SAVE AND QUIT
+While walking, press CLEAR, choose Save and confirm. Wait for 'Saved'.
+There is one manual checkpoint, not an autosave. Select Go to title and
+confirm, then CLEAR at the title exits. Choose Continue to resume.
+
+SFCEVA and SFCEVB are alternating save AppVars, not installation files.
+Existing 1.0 saves are compatible. Back up both before clearing RAM.
+'Backup found' means one copy is usable: Continue, check progress, then
+save again. If saving fails, don't assume changes stuck.
+
+OPTIONAL: REBUILD FROM SOURCE
+Use x86-64 Debian Linux, GNU Make, Python 3 and CEdev v13.0 from
+https://github.com/CE-Programming/toolchain/releases/tag/v13.0
+Add CEdev/bin to PATH. In source/ run make clean && make, then use
+bin/SOULFALL.8xp. Run make check with GCC for host logic tests.
+
+The game was exercised in an eZ80 emulator core with simulated OS calls,
+not on physical hardware or a TI-OS ROM. See licenses/NOTICE.txt for the
+CE runtime, shared libraries, ZX0 and source information. The optional
+source/ folder contains the buildable game. SHA256SUMS covers transfer files.

@@ -1,0 +1,61 @@
+#ifndef WORLD_H
+#define WORLD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+enum RoomId { BEACH, LOCKS, QUAY, WOOD, GROTTO, STAIR, CROWN, ROOM_COUNT, SEALED = 255 };
+enum Direction { WEST, EAST, NORTH, SOUTH };
+enum Keeper { CLACK, BRIAR, NIB, GALE, VESPER, KEEPERS };
+enum Tile {
+    EMPTY, ROCK, TREES, CRYSTALS, WATER, HOUSE, COLUMN,
+    BOARD, PIP, FEN, SPRING, CACHE, RAIN, BUDDING, FLOWER, KEEPER, BELL,
+    EXIT_W, EXIT_E, EXIT_N, EXIT_S
+};
+enum Charm { NONE, SHELL, LENS };
+enum Letter { UNSENT, CARRIED, DELIVERED };
+enum Item { BUN, TEA, ITEMS };
+
+#define BIT(n) (1u << (n))
+#define ALL_KEEPERS (BIT(KEEPERS) - 1)
+#define BRANCHES (BIT(BRIAR) | BIT(NIB))
+#define CACHE_ROOMS (BIT(BEACH) | BIT(LOCKS) | BIT(GROTTO) | BIT(STAIR))
+
+typedef struct {
+    uint8_t room, x, y, hp, stock[ITEMS];
+    uint8_t cleared, spared, caches, letter, tune, charm;
+} Player;
+
+/* One 3-byte rectangle per feature, in 16 px tiles. Positions are relative
+   to the 256 x 160 walkable field. Width and height are never zero. */
+typedef struct { uint8_t kind, pos, size; } Stamp;
+#define TILE_X(s) (((s)->pos & 15) << 4)
+#define TILE_Y(s) ((s)->pos & 240)
+#define TILE_W(s) (((s)->size & 15) << 4)
+#define TILE_H(s) ((s)->size & 240)
+
+typedef struct {
+    const char *name;
+    const Stamp *map;
+    uint8_t exit[4];
+    uint8_t keeper;
+} Room;
+
+extern const Room rooms[ROOM_COUNT];
+extern const char *const item_names[ITEMS];
+extern const char *const charms[3];
+extern const char *const keeper_names[KEEPERS];
+uint8_t count_bits(uint8_t bits);
+uint8_t max_hp(const Player *p);
+void heal(uint8_t amount);
+bool use_item(uint8_t id);
+void switch_charm(void);
+bool can_stand(uint8_t room, int x, int y);
+bool locked(uint8_t dir);
+void world_step(uint8_t keys, uint8_t press);
+uint8_t nearby(void);
+const char *target_name(uint8_t tile);
+const char *objective(void);
+void new_game(void);
+
+#endif

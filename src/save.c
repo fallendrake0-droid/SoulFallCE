@@ -1,0 +1,119 @@
+#include <fileioc.h>
+#include <string.h>
+#include "save.h"
+
+/* Two independent AppVars: opening one with "w" deletes it immediately.
+   Only replace the older copy; never truncate our latest good checkpoint. */
+static const char names[][8] = {"SFCEVA", "SFCEVB"};
+enum { FORMAT = 1, SEQUENCE = 3, PAYLOAD = 4, CRC = 16, RECORD = 18 };
+/* Internal only: on I/O errors we can still load the other slot, but
+   cannot safely decide which one to truncate. */
+enum { READ_FAILED = 255 };
+typedef struct { uint8_t data[RECORD]; } Slot;
+
+static uint16_t checksum(const uint8_t *s) {
+    uint16_t crc = 0xffff;
+    for (uint8_t i = 0; i < CRC; ++i) {
+        crc ^= (uint16_t)s[i] << 8;
+        for (uint8_t j = 0; j < 8; ++j)
+            crc = (uint16_t)((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+    }
+    return crc;
+}
+
+static void encode(uint8_t *d, const Player *p, uint8_t serial) {
+    d[0] = 'S'; d[1] = 'F'; d[2] = FORMAT; d[3] = serial;
+    d[4] = p->room; d[5] = p->x; d[6] = p->y; d[7] = p->hp;
+    d[8] = p->stock[BUN]; d[9] = p->stock[TEA];
+    d[10] = p->cleared; d[11] = p->spared; d[12] = p->caches;
+    d[13] = p->letter; d[14] = p->tune; d[15] = p->charm;
+    uint16_t crc = checksum(d);
+    d[CRC] = (uint8_t)crc;
+    d[CRC + 1] = crc >> 8;
+}
+
+static void decode(Player *p, const uint8_t *d) {
+    p->room = d[4]; p->x = d[5]; p->y = d[6]; p->hp = d[7];
+    p->stock[BUN] = d[8]; p->stock[TEA] = d[9];
+    p->cleared = d[10]; p->spared = d[11]; p->caches = d[12];
+    p->letter = d[13]; p->tune = d[14]; p->charm = d[15];
+}
+
+static bool valid(const Player *p) {
+    uint8_t done = p->cleared;
+    if (!can_stand(p->room, p->x, p->y) || !p->hp || p->hp > max_hp(p) ||
+        (done & ~ALL_KEEPERS) || (p->spared & ~done) || (p->caches & ~CACHE_ROOMS) ||
+        p->stock[BUN] > (p->caches & BIT(BEACH) ? 4 : 2) ||
+        p->stock[TEA] > 1 + count_bits(p->caches & (BIT(LOCKS) | BIT(STAIR))) ||
+        p->tune > 3 || p->letter > DELIVERED || p->charm > LENS ||
+        (p->charm == LENS && !(p->caches & BIT(GROTTO))) ||
+        (p->charm == SHELL && p->letter != DELIVERED)) return false;
+    if (!(done & BIT(CLACK)) && (p->room >= QUAY || done || p->tune ||
+        p->letter == DELIVERED || (p->caches & (BIT(GROTTO) | BIT(STAIR))))) return false;
+    if ((done & BIT(BRIAR)) && p->tune != 3) return false;
+    if ((done & BRANCHES) != BRANCHES &&
+        (p->room >= STAIR || (done & BIT(GALE)) || (p->caches & BIT(STAIR)))) return false;
+    if (!(done & BIT(GALE)) && (p->room == CROWN || (done & BIT(VESPER)))) return false;
+    return true;
+}
+
+static uint8_t read_slot(uint8_t index, Slot *slot) {
+    uint8_t f = ti_Open(names[index], "r");
+    if (!f) return os_ChkFindSym(OS_TYPE_APPVAR, names[index], NULL, NULL) ? READ_FAILED : MISSING;
+    uint8_t *d = slot->data;
+    /* FileIOC returns -1 on a failed size lookup. Never mistake that for
+       a damaged record which it's safe to replace. Always close the slot. */
+    uint16_t size = ti_GetSize(f);
+    bool failed = size == UINT16_MAX || (size == RECORD && ti_Read(d, RECORD, 1, f) != 1);
+    if (!ti_Close(f) || failed) return READ_FAILED;
+    if (size != RECORD || d[0] != 'S' || d[1] != 'F' || d[2] != FORMAT ||
+        checksum(d) != (d[CRC] | ((uint16_t)d[CRC + 1] << 8))) return DAMAGED;
+    Player p;
+    decode(&p, d);
+    return valid(&p) ? READY : DAMAGED;
+}
+
+/* A NULL target requests a read only. Otherwise return the safe slot to
+   write next, preferring a missing slot if neither record is usable. */
+static uint8_t latest(Slot *slot, uint8_t *target) {
+    Slot other;
+    uint8_t a = read_slot(0, slot), b = read_slot(1, &other);
+    if (target && (a == READ_FAILED || b == READ_FAILED)) return READ_FAILED;
+    if (a != READY && b != READY) {
+        if (target) *target = a != MISSING && b == MISSING;
+        return a == MISSING && b == MISSING ? MISSING : DAMAGED;
+    }
+    /* Consecutive serial numbers are compared modulo 256, including 255 -> 0. */
+    bool use_b = b == READY && (a != READY || (uint8_t)(other.data[SEQUENCE] - slot->data[SEQUENCE]) < 128);
+    if (use_b) *slot = other;
+    if (target) *target = !use_b;
+    uint8_t backup = use_b ? a : b;
+    return backup == READY || backup == MISSING ? READY : RECOVERED;
+}
+
+uint8_t save_load(Player *out) {
+    Slot slot;
+    uint8_t state = latest(&slot, NULL);
+    if (out && state >= READY) decode(out, slot.data);
+    return state;
+}
+
+bool save_write(const Player *p) {
+    Slot previous, next;
+    uint8_t index;
+    if (!valid(p)) return false;
+    uint8_t state = latest(&previous, &index);
+    if (state == READ_FAILED) return false;
+    encode(next.data, p, state >= READY ? previous.data[SEQUENCE] + 1 : 0);
+    /* Compare only player bytes: the serial and its CRC have changed.
+       A recovered record still needs a write to repair the other copy. */
+    if (state == READY && !memcmp(next.data + PAYLOAD, previous.data + PAYLOAD, CRC - PAYLOAD))
+        return true;
+    void *free_start;
+    if (os_MemChk(&free_start) < RECORD + 64) return false;
+    uint8_t f = ti_Open(names[index], "w");
+    if (!f) return false;
+    bool wrote = ti_Write(next.data, RECORD, 1, f) == 1;
+    return ti_Close(f) && wrote && read_slot(index, &previous) == READY &&
+           !memcmp(next.data, previous.data, RECORD);
+}

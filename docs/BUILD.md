@@ -1,0 +1,113 @@
+# Building SoulFallCE 1.1
+
+This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-1.1.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 1 audit](AUDIT.md) records the build environment, tests and limits of the measurements.
+
+## Install CEdev on Debian Linux
+
+Tested on Debian 12 x86-64. On a Chromebook, enable the Linux development environment and run `uname -m` in Terminal. The Linux SDK here requires **`x86_64`**. On an ARM Chromebook use the prebuilt game or build on a supported machine. Use **Linux files**, not a non-executable shared mount, and paths without spaces. USB access for transfer is separate from building.
+
+Install the host requirements (GNU Make, GCC for tests, Python 3 for verification and packaging, and the SDK's runtime libraries):
+
+```sh
+sudo apt update
+sudo apt install build-essential ca-certificates curl git python3 unzip libtinfo6 libzstd1 zlib1g
+```
+
+Use the [official v13.0 Linux release](https://github.com/CE-Programming/toolchain/releases/tag/v13.0), not a source tarball or the moving `latest` link. **Use a fresh directory** so different CEdev releases do not mix. The following commands keep the SDK outside the game and leave your working directory unchanged:
+
+```sh
+(
+  set -e
+  mkdir -p "$HOME/ce-sdk-13"
+  cd "$HOME/ce-sdk-13"
+  curl -fL -o CEdev-Linux.tar.gz https://github.com/CE-Programming/toolchain/releases/download/v13.0/CEdev-Linux.tar.gz
+  echo '21ecdfd9b8d9ffc9c2b45e0dc78ec4dc024e82d484cd245f6534941fdbcf397f  CEdev-Linux.tar.gz' | sha256sum -c -
+  tar -xzf CEdev-Linux.tar.gz
+)
+```
+
+Stop on any error. If the download is blocked, obtain the same release asset on a network that can follow GitHub's release redirects, copy it to Linux files and verify the same SHA-256 **before** extracting. Do not run the compiler as root. Repeat the `export` in each new terminal:
+
+```sh
+export PATH="$HOME/ce-sdk-13/CEdev/bin:$PATH"
+cedev-config --version
+cedev-config --prefix
+cedev-config --makefile
+ez80-clang --version
+```
+
+Expect `v13.0`, the corresponding `CEdev` root and `meta/makefile.mk`, and Clang 15.0.7 with `Target: ez80`. The [toolchain repository](https://github.com/CE-Programming/toolchain) and [documentation](https://ce-programming.github.io/toolchain/) also describe newer releases. This build uses the v13 fasmg pipeline, not the later ELF pipeline. The **v15.0 AppVars** in the ZIP are runtime libraries, not a compiler upgrade.
+
+## Build from the checkout or player ZIP
+
+In the directory containing `Makefile`, `VERSION`, `src/` and `tools/` (the ZIP's `source/` if using the player download):
+
+```sh
+make version
+make clean
+make check
+make
+make debug
+sha256sum bin/SOULFALL.8xp bin/debug/SOULFALL.8xp
+```
+
+| Command | Result |
+| --- | --- |
+| `make` / `make release` | `bin/SOULFALL.8xp`, ZX0 packed, ready to send to **RAM** |
+| `make debug` | `bin/debug/SOULFALL.8xp`, uncompressed, with development assertions and a separate linker `.debug` file |
+| `make -j2 all debug` | Both variants, with separate object directories |
+| `make -B V=1` | Forced, verbose release rebuild showing compiler, include paths, assembly/link and conversion commands |
+| `make clean` | Removes `obj/`, `bin/` (including any ZIP there) and `build/check`; preserves `build/libraries/` and `release/` |
+| `make check` | GCC host tests with AddressSanitizer and UndefinedBehaviorSanitizer, not a substitute calculator build |
+| `make test` | Builds and verifies release first, then invokes CEdev's CEmu autotester with your own ROM (below) |
+
+`clean` and `check` work without CEdev. The host build uses only the device-independent game logic and the fake FileIOC interface in `tests/fakes/`. It covers menus, text, collision, doors, equipment, seven dodge patterns, combat, all four endings, save validation, simulated I/O failures and generation wrap. It does not test GraphX, the real keypad, TI-OS or USB.
+
+Both native variants include the icon and use the same calculator name, `SOULFALL`. Only transfer **one** `.8xp` and the four AppVars. `.bin` is the linker image; `.map` lists hexadecimal section sizes and symbols. CEdev v13 uses `-g0` even for debug, so do not expect source-level stepping from `.debug`.
+
+### Inspect the result
+
+```sh
+python3 tools/verify.py
+python3 tools/verify.py --debug
+wc -c bin/SOULFALL.8xp bin/SOULFALL.bin bin/debug/SOULFALL.8xp
+grep -E '^\.(text|rodata|data|bss) ' bin/SOULFALL.map
+sort -k2,2nr obj/src/*.su | head -10
+```
+
+The verifier runs automatically on native builds, including an up-to-date one. It checks the single-program container, lengths, name, type, RAM flag, native marker, jump, icon header, version and TI checksum. It compares the uncompressed bytes or decoded ZX0 stream with the linker image and checks the v13 decompression code, addresses and sizes. It is **not** an emulator. `.su` lists individual compiler stack frames, not the deepest call chain. A data-only file such as `enemies.c` produces no `.su`.
+
+### If a build fails
+
+- `cedev-config` missing or wrong version: check `command -v cedev-config`, the `export`, CPU architecture and directory permissions. Don't substitute the system `clang` or GCC for `ez80-clang`.
+- Missing includes or unresolved symbols: use `make -B V=1`. All native headers must come from the same SDK's `include/` or `src/` in the game. Check `lib/crt/crt0.src`, `lib/libload/{fileioc,graphx,keypadc}.lib`, `meta/ld.alm` and `meta/linker_script` under `cedev-config --prefix`. A calculator `.8xv` cannot replace a development `.lib`.
+- `convimg` needs `icon.png` and `convbin` creates the `.8xp`. Do not transfer a failed or stale output. Restore the missing input or reinstall a clean SDK, then run `make clean && make`. Clean after replacing a toolchain in place.
+
+## CEmu with your own ROM
+
+Use a fresh dump of your **own TI-84 Plus CE with OS 5.3.6.0022**. No ROM or saved emulator state is included. Start with no `SFCEVA` or `SFCEVB`. From a checkout:
+
+```sh
+unzip -o release/SoulFallCE-1.1.zip 'libraries/*' -d build
+unset AUTOTESTER_LIBS_GROUP
+export AUTOTESTER_LIBS_DIR="$PWD/build/libraries"
+export AUTOTESTER_ROM="/absolute/path/to/your/calculator.rom"
+make test
+```
+
+In the ZIP's `source/`, skip `unzip` and use `export AUTOTESTER_LIBS_DIR="$PWD/../libraries"`. Replace the ROM path. Use the supplied libraries when comparing pixels.
+
+[autotest.json](../autotest.json) launches the program, changes text speed, starts a game, walks to the west wall, saves, exits, relaunches and checks that **Continue** restores the wall position instead of the spawn point. The nine comparisons use CRC-32C on the 8-bit VRAM page, not PNG checksums. This **ROM-based** test still needs to be run. On hardware, back up saves first, then also test two saves at different positions, a pause mid-dodge, a clean exit and Continue after relaunch.
+
+## Repackage from a checkout
+
+Use the ZIP's `libraries/` directory or the extracted folder containing the individual [v15.0 AppVars](https://github.com/CE-Programming/libraries/releases/download/v15.0/clibs_separately_in_zip.zip). No network is needed when reusing the player ZIP.
+
+```sh
+make
+unzip -o release/SoulFallCE-1.1.zip 'libraries/*' -d build
+python3 tools/package.py build/libraries bin/SoulFallCE-1.1.zip
+unzip -t bin/SoulFallCE-1.1.zip
+```
+
+The script verifies the program, the installation sheet version and the four pinned library hashes, then includes the relinkable source, notices and `SHA256SUMS` for the five transfer files. To check an extracted ZIP, run `sha256sum -c SHA256SUMS` at its root. See [third-party notices](../licenses/NOTICE.txt) for corresponding sources and relinking.

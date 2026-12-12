@@ -1,0 +1,44 @@
+SoulFallCE: The Tide Bell - third-party notices
+================================================
+
+CE C/C++ Toolchain and CE Libraries
+-----------------------------------
+SOULFALL uses CE Programming's C runtime (v13.0) and the shared libraries
+LibLoad, GraphX, KeypadC and FileIOC. The distributed AppVars are unmodified
+v15.0 builds. These components and their use are covered by the GNU Lesser
+General Public License, version 3 (or later where specified upstream). See
+LGPL-3.0.txt and GPL-3.0.txt in this directory. They come without warranty.
+These notices concern the third-party components, not the original game art
+or story.
+
+CE Programming and contributors, 2015-2026.
+LibLoad: Copyright (C) 2015-2025 Matt "MateoConLechuga" Waltz.
+FileIOC: Matt Waltz. KeypadC: Matt Waltz and Shaun McFall.
+GraphX: Matt Waltz, Jacob Young, Zachary Wassall, Patrick Prendergast,
+Peter Tillema and grosged.
+
+Corresponding source and build instructions (including submodule pins):
+https://github.com/CE-Programming/toolchain/tree/v13.0
+https://github.com/CE-Programming/toolchain/tree/v15.0
+https://github.com/CE-Programming/toolchain/blob/v15.0/.gitmodules
+https://github.com/jacobly0/fasmg-ez80/tree/8df3e54d329c9aae893ae5f964da4b5f03df8f38
+
+In a recursive checkout of the v15.0 toolchain with its build prerequisites,
+run `make fasmg libload graphx keypadc fileioc` from its root. The library
+sources and outputs are under src/<library>/. Library AppVars are loaded at
+runtime. To replace one, transfer an interface-compatible build under its
+original calculator name. To relink with a modified runtime, install the
+modified v13.0 CEdev, put its bin directory first on PATH, and run
+`make clean && make` in the game source directory (source/ in the ZIP).
+Install the resulting bin/SOULFALL.8xp as described in INSTALL.txt.
+Modification of the LGPL components, recombination or relinking with those
+modified components, and reverse engineering to debug such modifications
+are permitted.
+
+Compression
+-----------
+The release uses ZX0 by Einar Saukas, with the standard decoder by Einar
+Saukas and Urusergi. The eZ80 decompression stub comes from convbin by
+Matt "MateoConLechuga" Waltz. See convbin.txt for its BSD notice and terms.
+https://github.com/einar-saukas/ZX0
+https://github.com/mateoconlechuga/convbin/tree/a94dd4c30291b9762033431833cc8a1f3cef8227

@@ -1,0 +1,169 @@
+#include "game.h"
+#include "art.h"
+#include "battle.h"
+
+/* Newline separates authored lines. Form feed advances to another page
+   without another pointer, an allocation, or a run-time word-wrap pass. */
+static const char *const boards[] = {
+    "Arrows to walk. 2nd to talk.\nCLEAR opens your pack and save.\nFind the east arrow to leave.",
+    "Try ACT and read the keeper.\nWhen all pips glow, try MERCY.\fIn a squall, move your gold soul\nbetween the red sparks.\nYou only need to outlast them.",
+    "Two notes lift the north gate.\nEast: Nib in Ink Grotto.\nSouth: Briar in Bellwood.",
+    "To wake a tree, ring in order:\nRain, then Bud, then Flower.\nLook for R, B and F.",
+    "The lens in the north chest\nmakes a lamp burn hotter.\nChange charms in the pause menu.",
+    "A sailor carved these words:\n'Gale still waits on this stair.\nNobody told her the war is over.'"
+};
+
+void begin_text(const char *script) {
+    Dialogue *t = &game.talk;
+    t->page = script;
+    t->length = 0;
+    while (t->length < UINT8_MAX && script[t->length] && script[t->length] != '\f')
+        ++t->length;
+    t->shown = game.settings & INSTANT ? t->length : 0;
+    game.redraw = FULL;
+}
+
+bool step_text(uint8_t press) {
+    Dialogue *t = &game.talk;
+    if (t->shown < t->length) {
+        if ((press & OK) || t->length - t->shown <= 2) t->shown = t->length;
+        else t->shown += 2;
+        game.redraw = MOTION;
+    } else if (press & OK) {
+        const char *next = t->page + t->length;
+        if (!*next) return true;
+        /* At the counter limit the next byte need not be a separator. */
+        begin_text(*next == '\f' ? next + 1 : next);
+    }
+    return false;
+}
+
+static void say(const char *name, uint8_t face, const char *script) {
+    screen(TALK);
+    game.talk.speaker = name;
+    game.talk.face = face;
+    game.talk.choice = PLAIN;
+    begin_text(script);
+}
+
+static void lamp(const char *script) {
+    say("Your lamp", LIGHT, script);
+}
+
+void introduction(void) {
+    lamp("Last night, the Tide Bell cracked.\nIts voice fell out of the sky.\nYou caught it in a little lamp.\fThe sea has swallowed the morning.\nTake the voice back to the tower.\nStart east, past Pip the moth.");
+}
+
+static void mail(void) {
+    if (game.p.letter == UNSENT) {
+        say("Pip", MOTH, "Your lamp is dry on the inside!\nTake my letter to Fen in town?\nMy wings won't do another trip.");
+        game.talk.choice = LETTER;
+    } else if (game.p.letter == CARRIED) {
+        say("Pip", MOTH, "Fen wears a green cap.\nIt used to be my whole tent.");
+    } else {
+        say("Pip", MOTH, "A reply! In a bottle!\nIt's a drawing of two tents.");
+    }
+}
+
+static void postmaster(void) {
+    const char *line;
+    if (game.p.letter == CARRIED) {
+        line = "'Dear Dad, I made it ashore.'\nThat's all it says.\nThat's all I needed.\fTake my Shell charm.\nIt takes one sting out of a hit.\nHere. I've tied it on.";
+        game.p.letter = DELIVERED;
+        game.p.charm = SHELL;
+    } else if (game.p.letter == DELIVERED) {
+        line = "Do you think a moth would like\na house with a lighthouse view?";
+    } else {
+        line = "I've written to every ship.\nNobody's seen my little Pip.\nDid you check the beach?";
+    }
+    say("Fen", MAIL, line);
+}
+
+static void chest(void) {
+    uint8_t bit = (uint8_t)BIT(game.p.room);
+    if (game.p.caches & bit) {
+        lamp("Only crumbs and salt.");
+        return;
+    }
+    game.p.caches |= bit;
+    if (game.p.room == GROTTO) {
+        game.p.charm = LENS;
+        lamp("You fit the Lens to your lamp.\nFIGHT now deals 2 more damage.");
+    } else if (game.p.room == BEACH) {
+        game.p.stock[BUN] += 2;
+        lamp("Two brine buns!\nThe little salt curls are intact.");
+    } else {
+        ++game.p.stock[TEA];
+        lamp("You stow a flask of glow tea.\nA tiny sun swims inside.");
+    }
+}
+
+static void chime(uint8_t tile) {
+    static const char *const notes[] = {
+        "Rain. A drop on a leaf.\nTwo notes left.",
+        "Bud. A small green fist.\nOne more.",
+        "Flower! The antlers stir.\nSpeak to Briar in the south."
+    };
+    if (game.p.tune == 3) lamp("All three notes hum together.");
+    else if (tile - RAIN == game.p.tune) lamp(notes[game.p.tune++]);
+    else {
+        game.p.tune = 0;
+        lamp("A sour note. The bells reset.\nThe sign holds the order.");
+    }
+}
+
+static void keeper(uint8_t id) {
+    if (game.p.spared & BIT(id)) {
+        say(keeper_names[id], CRAB + id, enemies[id].after);
+    } else if (game.p.cleared & BIT(id)) {
+        lamp("A cold stone.\nIt used to know a song.");
+    } else if (id == BRIAR && game.p.tune != 3) {
+        lamp("A deer sleeps under a bell tree.\nThree chimes to wake it.\nRead the northern sign.");
+    } else battle_start(id);
+}
+
+void interact(uint8_t tile) {
+    switch (tile) {
+    case EMPTY: lamp("Walk near a spark, then press 2nd."); break;
+    case PIP: mail(); break;
+    case FEN: postmaster(); break;
+    case CACHE: chest(); break;
+    case BOARD: say("Driftwood sign", SIGN, boards[game.p.room]); break;
+    case SPRING:
+        heal(30);
+        say("Warm spring", WELL, "A bubble bursts on your nose.\nYour HP is full.");
+        break;
+    case RAIN: case BUDDING: case FLOWER: chime(tile); break;
+    case KEEPER: keeper(rooms[game.p.room].keeper); break;
+    case BELL:
+        if (!(game.p.cleared & BIT(VESPER))) lamp("Vesper holds the rope.");
+        else {
+            say("Tide Bell", CHIME, "Return my voice and call the sun.\nOr light the tower and stay here\nto guide the boats by night.");
+            game.talk.choice = FINAL;
+        }
+        break;
+    default: /* An open door is handled by world_step. */
+        if (game.p.room == QUAY) lamp("Two voices open this lock.\nFind Briar south and Nib east.");
+        else lamp(game.p.room == LOCKS ? "Clack holds the key." : "Gale bars the stair.");
+        break;
+    }
+}
+
+void talk_step(uint8_t press) {
+    uint8_t choice = game.talk.choice;
+    if (choice && game.talk.shown == game.talk.length) {
+        if (press & BACK) { screen(FIELD); return; }
+        if (select_row(press, 2)) return;
+    }
+    if (!step_text(press)) return;
+    if (choice == LETTER) {
+        if (!game.row) game.p.letter = CARRIED;
+        say("Pip", MOTH, game.row ? "I'll keep it above the foam." : "Careful of the ink.\nIt's blackberry.");
+    } else if (choice == FINAL) {
+        if (game.row) game.ending = WATCH;
+        else if (game.p.spared == ALL_KEEPERS) game.ending = CHORUS;
+        else if (!game.p.spared) game.ending = SILENCE;
+        else game.ending = ECHO;
+        screen(ENDING);
+    } else screen(FIELD);
+}

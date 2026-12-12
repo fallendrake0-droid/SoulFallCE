@@ -1,0 +1,56 @@
+{
+  "transfer_files": ["bin/SOULFALL.8xp"],
+  "target": {"name": "SOULFALL", "isASM": false},
+  "delay_after_key": 100,
+  "delay_after_step": 100,
+  "sequence": [
+    "action|launch", "hashWait|newTitle",
+    "key|down", "key|down", "key|enter", "hashWait|options",
+    "key|2nd", "key|del", "key|up", "key|up", "key|enter", "hashWait|intro",
+    "key|2nd", "key|enter", "hashWait|beach",
+    "hold|left", "delay|800", "release|left", "hashWait|westEdge",
+    "key|clear", "hashWait|paused",
+    "key|up", "key|up", "key|2nd",
+    "key|down", "key|2nd", "key|down", "key|enter", "hashWait|continueTitle",
+    "key|clear", "delay|1000",
+    "action|launch", "delay|500", "hashWait|continueTitle",
+    "key|enter", "hashWait|westEdge"
+  ],
+  "hashes": {
+    "newTitle": {
+      "description": "Fresh start without a checkpoint; New Game selected",
+      "start": "vram_start", "size": "vram_8_size", "timeout": 5000,
+      "expected_CRCs": ["0C2BE70F"]
+    },
+    "options": {
+      "description": "Options, normal text and standard tide",
+      "start": "vram_start", "size": "vram_8_size",
+      "expected_CRCs": ["93C4383C"]
+    },
+    "intro": {
+      "description": "Opening lamp dialogue with instant text",
+      "start": "vram_start", "size": "vram_8_size",
+      "expected_CRCs": ["796FED72"]
+    },
+    "beach": {
+      "description": "Initial position on Wreck Beach",
+      "start": "vram_start", "size": "vram_8_size",
+      "expected_CRCs": ["98064593"]
+    },
+    "westEdge": {
+      "description": "Walker stopped at x=8, y=80, not the starting position",
+      "start": "vram_start", "size": "vram_8_size",
+      "expected_CRCs": ["2DC88899"]
+    },
+    "paused": {
+      "description": "Field pause menu including Items, charm and Save",
+      "start": "vram_start", "size": "vram_8_size",
+      "expected_CRCs": ["D0C1844B"]
+    },
+    "continueTitle": {
+      "description": "Valid checkpoint found; Continue selected",
+      "start": "vram_start", "size": "vram_8_size", "timeout": 5000,
+      "expected_CRCs": ["77C4A2E8"]
+    }
+  }
+}
