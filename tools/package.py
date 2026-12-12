@@ -54,6 +54,7 @@ def main():
     # The movement report travels with the game: facing, walk cycle and
     # diagonal rules are part of playing it.
     files["docs/MOVEMENT.md"] = Path("docs/MOVEMENT.md").read_bytes()
+    files["docs/MAP.md"] = Path("docs/MAP.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

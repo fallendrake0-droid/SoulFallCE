@@ -38,7 +38,7 @@ bool dirty_row(uint8_t i) {
     const Menu *old = &history[page].menu;
     if (old->row != game.row) return i == old->row || i == game.row;
     /* A toggle or item use can change a label without moving the cursor. */
-    return i == game.row && (game.scene == OPTIONS || (game.scene == PAUSED && i == 2) ||
+    return i == game.row && (game.scene == OPTIONS || (game.scene == PAUSED && i == 3) ||
                              (game.scene == PACK && old->hp != game.p.hp));
 }
 
@@ -270,6 +270,7 @@ void render(const Input *input, const Timing *timer) {
         draw_dialogue(box_y);
         break;
     case LEAVE: case PACK: draw_pause(old); break;
+    case ATLAS: draw_atlas(old); break;
     case ENDING: draw_ending(); break;
     case COMMAND: case ACT: case ITEM: case MERCY:
     case STRIKE: case RESPONSE: case DODGE: case FALLEN:

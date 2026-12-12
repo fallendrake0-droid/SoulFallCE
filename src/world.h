@@ -53,6 +53,18 @@ bool use_item(uint8_t id);
 void switch_charm(void);
 bool can_stand(uint8_t room, int x, int y);
 bool locked(uint8_t dir);
+
+/* World map (Phase 5). Pure helpers over the authoritative rooms[] data:
+   no drawing, no globals, no save state. The node table is one byte pair
+   per room; atlas_link visits each reciprocal connection exactly once. */
+enum AtlasKeeper { ATLAS_NONE, ATLAS_OPEN, ATLAS_BEATEN, ATLAS_SPARED };
+/* Node centres inside the pause-panel interior (x39..280, y48..197). */
+bool atlas_node(uint8_t room, uint8_t *x, uint8_t *y);
+/* True when (room, dir) is the side that draws the connection. */
+bool atlas_link(const Player *p, uint8_t room, uint8_t dir,
+                uint8_t *peer, bool *locked_passage);
+uint8_t atlas_keeper(const Player *p, uint8_t room);
+bool world_exit_locked(uint8_t room, uint8_t dir, const Player *p);
 void world_step(uint8_t keys, uint8_t press);
 uint8_t nearby(void);
 const char *target_name(uint8_t tile);

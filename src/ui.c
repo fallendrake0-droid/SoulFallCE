@@ -74,7 +74,12 @@ static void stars(uint8_t first, uint8_t limit) {
     /* Don't cover then clear the 292x86 battle or 242x150 pause
        interior. Leave the tip at y=186..187 of the star centred at y=184. */
     bool panel = game.scene >= COMMAND && game.scene <= RESPONSE;
-    bool menu = (game.scene == PAUSED && game.resume != TEST) || game.scene == PACK || game.scene == LEAVE;
+    /* The separate bool keeps this expression inside the ez80 legaliser's
+       handled patterns (a one-line OR chain trips a z80-15.0.7 backend
+       bug: "unable to legalize instruction ... G_AND (s20)"). */
+    bool atlas = game.scene == ATLAS;
+    bool menu = (game.scene == PAUSED && game.resume != TEST) || game.scene == PACK ||
+                game.scene == LEAVE || atlas;
     /* Additive steps instead of two integer divides per star. */
     int x = 6;
     uint8_t y = 8;
@@ -353,20 +358,83 @@ void draw_pause(Menu *old) {
         option(69, 104, 182, "Resume", 0);
         option(69, 132, 182, "Go to title", 1);
     } else {
-        if (game.redraw == FULL) center(160, 55, MINT, rooms[game.p.room].name);
-        option(60, 71, 200, "Resume", 0);
-        option(60, 92, 200, "Items", 1);
-        option(60, 113, 200, charms[game.p.charm], 2);
-        option(60, 134, 200, "Save", 3);
-        option(60, 155, 200, "Go to title", 4);
+        /* Six rows fit by starting the list eleven pixels higher; the
+           hint keeps its own line above the bottom rule. */
+        if (game.redraw == FULL) center(160, 50, MINT, rooms[game.p.room].name);
+        option(60, 60, 200, "Resume", 0);
+        option(60, 81, 200, "Map", 1);
+        option(60, 102, 200, "Items", 2);
+        option(60, 123, 200, charms[game.p.charm], 3);
+        option(60, 144, 200, "Save", 4);
+        option(60, 165, 200, "Go to title", 5);
         const char *msg = game.notice;
         if (!msg) {
-            if (game.row == 2) {
+            if (game.row == 1) msg = "See the whole island";
+            else if (game.row == 3) {
                 msg = game.p.letter == DELIVERED || (game.p.caches & BIT(GROTTO)) ?
                       "2nd: switch charm" : "Find a charm to equip it.";
-            } else if (game.row == 3) msg = "Replaces last checkpoint";
+            } else if (game.row == 4) msg = "Replaces last checkpoint";
             else msg = game.p.letter == CARRIED ? "Letter for Fen in Lamplow" : objective();
         }
-        hint(old, 183, game.notice ? SUN : LILAC, msg);
+        hint(old, 187, game.notice ? SUN : LILAC, msg);
     }
+}
+
+/* Phase 5: the world map. Seven nodes in a fixed table, connections
+   visited straight from rooms[].exit, the real story locks and the live
+   objective. Drawn once when the scene opens (redraw == FULL); the scene
+   is read-only, so no later frame repaints it. */
+static const char *const atlas_labels[ROOM_COUNT] = {
+    "Beach", "Locks", "Lamplow", "Bellwood", "Grotto", "Stair", "Crown"
+};
+_Static_assert(sizeof atlas_labels / sizeof atlas_labels[0] == ROOM_COUNT,
+               "One short label per room");
+
+void draw_atlas(Menu *old) {
+    (void)old;
+    if (game.redraw != FULL) return;
+    night_sky();
+    heading(15, "WORLD MAP");
+    border(36, 44, 248, 159, 3, DENIM);
+    rect(39, 47, 242, 1, INK);
+    rect(39, 198, 242, 2, INK);
+    footer("DEL or CLEAR: back to pause");
+    /* The full current room name, always visible above the map. */
+    center(160, 52, SUN, rooms[game.p.room].name);
+
+    /* Connections first: nodes and label backdrops paint over the ends. */
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
+        uint8_t x1, y1;
+        if (!atlas_node(r, &x1, &y1)) continue;
+        for (uint8_t d = 0; d <= SOUTH; ++d) {
+            uint8_t peer;
+            bool shut;
+            if (!atlas_link(&game.p, r, d, &peer, &shut)) continue;
+            uint8_t x2, y2;
+            if (!atlas_node(peer, &x2, &y2)) continue;
+            gfx_SetColor(shut ? PEACH : MINT);
+            gfx_Line_NoClip(x1, y1, x2, y2);
+        }
+    }
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
+        uint8_t x, y;
+        if (!atlas_node(r, &x, &y)) continue;
+        bool here = r == game.p.room;
+        if (here) {
+            /* A second gold rim makes the current room unmistakable. */
+            frame(x - 10, y - 7, 20, 14, SUN);
+        }
+        rect(x - 9, y - 6, 18, 12, here ? GOLD : NIGHT);
+        frame(x - 9, y - 6, 18, 12, here ? IVORY : DENIM);
+        const char *label = atlas_labels[r];
+        int w = (int)gfx_GetStringWidth(label);
+        rect(x - w / 2 - 1, y + 7, w + 2, 10, NIGHT);
+        text(x - w / 2, y + 8, here ? SUN : IVORY, label);
+        /* Keeper light above the box: none, pending, beaten, spared. */
+        uint8_t state = atlas_keeper(&game.p, r);
+        if (state != ATLAS_NONE)
+            rect(x + 7, y - 10, 3, 3,
+                 state == ATLAS_SPARED ? MINT : state == ATLAS_BEATEN ? SUN : WINE);
+    }
+    center(160, 180, MINT, objective());
 }

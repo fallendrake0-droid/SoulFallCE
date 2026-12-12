@@ -195,7 +195,7 @@ static void menus(void) {
     game.p.letter = DELIVERED;
     game.p.caches = BIT(GROTTO);
     paint();
-    press(CLEAR); press(DOWN); press(OK);
+    press(CLEAR); press(DOWN); press(DOWN); press(OK);
     assert(game.scene == PACK);
     press(OK); press(OK); press(DOWN); press(OK); press(UP); press(OK);
     press(BACK); press(DOWN); press(OK); press(OK); press(UP); press(DOWN);
@@ -205,6 +205,63 @@ static void menus(void) {
     assert(game.scene == FIELD && game.p.hp == 20);
     compare();
     puts("ok: hidden-page menu rows, toggles, notices, items, HP, charm and pause");
+}
+
+/* Phase 5: the world map on the real renderer. Deterministic nodes,
+   connection colours from the live locks, keeper lights, the objective
+   line, clean return to the pause menu and a re-open after progress. */
+static void atlas_view(void) {
+    start();
+    press(0);
+    new_game();
+    paint();
+    press(CLEAR);           /* pause */
+    press(DOWN);            /* Map row */
+    press(OK);              /* open the atlas */
+    assert(game.scene == ATLAS);
+    assert(copied == 0 && filled < 100000); /* one cold screen, no mirror */
+    /* Current room: gold fill plus the outer sun rim on the left. */
+    assert(lcd[122 * GFX_LCD_WIDTH + 66] == GOLD);
+    assert(lcd[122 * GFX_LCD_WIDTH + 56] == SUN);
+    assert(lcd[130 * GFX_LCD_WIDTH + 66] == SUN); /* "Beach" label */
+    /* Connections: beach->locks open (mint), locks->quay gated (peach),
+       quay->stair gated, stair->crown gated, quay->grotto open. */
+    assert(lcd[122 * GFX_LCD_WIDTH + 90] == MINT);
+    assert(lcd[122 * GFX_LCD_WIDTH + 138] == PEACH);
+    assert(lcd[122 * GFX_LCD_WIDTH + 185] == MINT);
+    assert(lcd[114 * GFX_LCD_WIDTH + 162] == PEACH); /* clear of labels */
+    assert(lcd[88 * GFX_LCD_WIDTH + 162] == PEACH);
+    assert(lcd[145 * GFX_LCD_WIDTH + 162] == MINT);
+    /* Keeper lights: Clack pending (wine) over Salt Locks, nothing on
+       the keeper-less beach node. */
+    assert(lcd[112 * GFX_LCD_WIDTH + 121] == WINE);
+    assert(lcd[112 * GFX_LCD_WIDTH + 73] == NIGHT);
+    /* The live objective sits on its own line. */
+    bool goal = false;
+    for (unsigned x = 100; x < 220; ++x)
+        for (unsigned y = 180; y < 188; ++y)
+            if (lcd[y * GFX_LCD_WIDTH + x] == MINT) goal = true;
+    assert(goal);
+
+    /* Story progress re-opens on the updated world. */
+    game.p.cleared = ALL_KEEPERS;
+    press(BACK);            /* pause, Map row */
+    assert(game.scene == PAUSED && game.row == 1);
+    press(UP); press(OK);   /* resume */
+    assert(game.scene == FIELD);
+    press(CLEAR); press(DOWN); press(OK);
+    assert(game.scene == ATLAS);
+    assert(lcd[122 * GFX_LCD_WIDTH + 138] == MINT);  /* locks now open */
+    assert(lcd[114 * GFX_LCD_WIDTH + 162] == MINT);  /* stair now open */
+    assert(lcd[88 * GFX_LCD_WIDTH + 162] == MINT);   /* crown now open */
+    assert(lcd[112 * GFX_LCD_WIDTH + 121] == SUN);   /* Clack beaten */
+    /* Close and resume; the field and its HUD come back intact. */
+    press(CLEAR);
+    assert(game.scene == PAUSED && game.row == 1);
+    press(BACK);
+    assert(game.scene == FIELD);
+    compare();
+    puts("ok: world map pixels, connection colours, keeper lights, objective and return");
 }
 
 static void walking(void) {
@@ -407,6 +464,7 @@ int main(void) {
     assets();
     counter();
     menus();
+    atlas_view();
     walking();
     faces();
     dialogue();

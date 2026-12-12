@@ -2,9 +2,9 @@
 
 SoulFallCE is a lightweight, performance-optimised Undertale-inspired RPG for the TI-84 Plus CE, written in C using the CE C/C++ Toolchain.
 
-**[Download SoulFallCE 4.2](release/SoulFallCE-4.2.zip)** · [Install](docs/INSTALL.txt) · [Engine test](#engine-test) · [Movement](docs/MOVEMENT.md) · [Build on Debian](#develop-on-debian-linux) · [Measurements](docs/ENGINE.md) · [Renderer](docs/GRAPHICS.md)
+**[Download SoulFallCE 5.2](release/SoulFallCE-5.2.zip)** · [Install](docs/INSTALL.txt) · [Engine test](#engine-test) · [World map](docs/MAP.md) · [Movement](docs/MOVEMENT.md) · [Build on Debian](#develop-on-debian-linux) · [Measurements](docs/ENGINE.md) · [Renderer](docs/GRAPHICS.md)
 
-**Phase 4: directional player.** Version 4.2 gives the hero a face and a stride: four-way facing that turns toward the direction you move and the object you inspect, a two-frame walk cycle that runs only while the position actually changes, and controlled diagonals that move at exactly the same speed as walking in a straight line. The save format is untouched — 1.0 through 3.2 checkpoints load as always — and the seven-room world, collision, transitions and interactions are the same code, improved in place. The [movement report](docs/MOVEMENT.md) has the rules, sprite list and measurements; the native program ran in the CEmu core with simulated OS calls. **A physical calculator and a TI-OS ROM have not been tested.**
+**Phase 5: in-game world map.** Version 5.2 adds a read-only map to the field pause menu — a **Map** row between Resume and Items opens a screen with all seven locations, their live story locks, keeper lights and your current objective, all read straight from the authoritative room data. Press `DEL` or `CLEAR` to drop back to the pause menu exactly where you left off; the map cannot trigger interactions, move you or touch your progress. The save format is untouched — 1.0 through 4.2 checkpoints load as always — and the seven-room world, collision, transitions and interactions are the same code. The [map report](docs/MAP.md) has the layout rules and measurements; the directional player, renderer and movement work from earlier phases all remain. The native program ran in the CEmu core with simulated OS calls. **A physical calculator and a TI-OS ROM have not been tested.**
 
 Version 3.2 earlier rebuilt the renderer (only uncovered content is redrawn, both GraphX pages are reused per scene, and the LCD copy is deferred); full rooms fell from 65.7 ms to 19.9 ms mean in the simulated CEmu core. The [renderer report](docs/GRAPHICS.md) keeps those measurements.
 
@@ -49,6 +49,8 @@ The only target is the **TI-84 Plus CE, TI-OS 5.3.6.0022**, with an eZ80 CPU, 32
 
 Walk up to a spark and watch the prompt at the bottom — the hero turns to face it before the dialogue opens. Walking east? You face east; holding a diagonal steps one axis at a time at normal speed, so no direction is faster than another. Talk to Pip before heading east from Wreck Beach. Follow the mint arrows between rooms; inspect a closed gate for a clue. The spring in Lamplow restores all HP.
 
+Press `CLEAR` while walking to open the pause menu, choose **Map** to see where the passages actually go — open (mint) versus story-locked (peach) — and which keepers still stand between you and the tower; `DEL` or `CLEAR` returns to the menu with **Map** still selected.
+
 ![Pip asks you to carry a letter to Fen](docs/images/pip.png) ![The harbour at Lamplow with a spring, sign and three open exits](docs/images/lamplow.png)
 
 ### Keepers
@@ -68,7 +70,7 @@ In **Options**, turn on **Text: instant** or **Tide: gentle** (less damage, long
 
 - **While walking**, press `CLEAR` → **Save** → `2nd`. Look for **Saved**. There is **one manual checkpoint**, no autosave. You can pause dialogue and battles, but you must return to the field to save.
 - Choose **Go to title** and confirm. Use **Continue** to load, or `CLEAR` at the title to quit. **New Game** doesn't erase your checkpoint unless you save over it.
-- Version 4.2 reads the same save format as 1.0, 1.1, 2.1, 3.1 and 3.2. Saves alternate between `SFCEVA` and `SFCEVB`. These are not installation files. **Back up both AppVars if present**, particularly before clearing RAM. New writes go to RAM, not automatically to Archive.
+- Version 5.2 reads the same save format as 1.0, 1.1, 2.1, 3.1, 3.2 and 4.2. Saves alternate between `SFCEVA` and `SFCEVB`. These are not installation files. **Back up both AppVars if present**, particularly before clearing RAM. New writes go to RAM, not automatically to Archive.
 - **Backup found** means one copy was unusable. Continue, check your progress and save again to repair the backup. **Save damaged** means neither could be loaded. Keep copies before starting over. If a save fails, do not assume progress was recorded.
 
 ## Engine test
@@ -108,7 +110,7 @@ From the checkout root (or `source/` in the player ZIP), with CEdev extracted as
 sudo apt update
 sudo apt install build-essential ca-certificates curl git python3 unzip libtinfo6 libzstd1 zlib1g
 export PATH="$HOME/ce-sdk-13/CEdev/bin:$PATH"
-make version    # SoulFallCE 4.2, CE C/C++ Toolchain v13.0
+make version    # SoulFallCE 5.2, CE C/C++ Toolchain v13.0
 make clean      # remove bin/, obj/ and build/check
 make test       # engine and game tests, GCC with ASan and UBSan
 make            # release:     bin/SOULFALLCE.8xp (ZX0)
@@ -119,11 +121,11 @@ Both builds are native and use the same calculator name, `SOULFALL` (eight-chara
 
 ## Status and verification
 
-The [4.2 ZIP](release/SoulFallCE-4.2.zip) contains the **23,808-byte** native release, CE Libraries v15.0, checksums, buildable source and notices. Earlier releases: [3.2](release/SoulFallCE-3.2.zip), [3.1](release/SoulFallCE-3.1.zip), [2.1](release/SoulFallCE-2.1.zip), [1.1](release/SoulFallCE-1.1.zip) and [1.0](release/SoulFallCE-1.0.zip). The [Phase 1 audit](docs/AUDIT.md) describes 1.1.
+The [5.2 ZIP](release/SoulFallCE-5.2.zip) contains the **24,684-byte** native release, CE Libraries v15.0, checksums, buildable source and notices. Earlier releases: [4.2](release/SoulFallCE-4.2.zip), [3.2](release/SoulFallCE-3.2.zip), [3.1](release/SoulFallCE-3.1.zip), [2.1](release/SoulFallCE-2.1.zip), [1.1](release/SoulFallCE-1.1.zip) and [1.0](release/SoulFallCE-1.0.zip). The [Phase 1 audit](docs/AUDIT.md) describes 1.1.
 
-- **Linux:** 23 test groups passed, including all 262,144 transitions between 512 input combinations, timer rollover, pause, invalid states, shutdown, four routes, save failures, the complete movement/facing suite and pixel-exact four-direction sprite frames. `make check` runs the same suite as `make test`.
+- **Linux:** 25 test groups passed, including all 262,144 transitions between 512 input combinations, timer rollover, pause, invalid states, shutdown, four routes, save failures, the complete movement/facing suite, pixel-exact four-direction sprite frames and the new world-map navigation, lock, keeper and pixel suites. `make check` runs the same suite as `make test`.
 - **Native builds:** CEdev v13 release and debug passed format, checksum and payload comparisons. Both have **363 bytes of writable static data** for the engine and game combined. This is **not** total RAM use: the expanded image, libraries, stack and OS also need space.
-- **CEmu core with simulated OS calls:** The native release reproduced all four recorded routes plus five extra replays with zero live-state differences against 3.2 (only the player's sprite box and the version text differ on screen), passed 19 screen checks and restored a 1.1 checkpoint. The 30 Hz test averaged 33.33 ms per step. Full scene changes can take longer. See [test conditions, SDK provenance and limits](docs/ENGINE.md).
-- **Not verified:** Launch on a real TI-OS ROM, USB transfer, VAT/flash behaviour, physical keypad or hardware timing. `make test-rom` is the separate [own-ROM test](docs/BUILD.md#cemu-with-your-own-rom).
+- **CEmu core with simulated OS calls:** Up to 4.2 the native release reproduced all four recorded routes plus five extra replays with zero live-state differences against 3.2 (only the player's sprite box and the version text differ on screen), passed 19 screen checks and restored a 1.1 checkpoint; the 30 Hz test averaged 33.33 ms per step. **Phase 5 could not repeat these native runs:** the runner needs a TI-OS ROM, none is available from permitted sources, and the CEmu GUI needs Qt packages this environment cannot install, so `autotest.json` carries placeholder CRCs for the four map/pause stages pending recapture. The four-ending routes and save behaviour are asserted by the preserved host suites instead. See [test conditions, SDK provenance and limits](docs/ENGINE.md).
+- **Not verified:** Launch on a real TI-OS ROM, USB transfer, VAT/flash behaviour, physical keypad or hardware timing, native VRAM CRCs for the new map stages, and a native world-map screenshot (the emulator path above is ROM-blocked; host pixel tests cover the map instead). `make test-rom` is the separate [own-ROM test](docs/BUILD.md#cemu-with-your-own-rom).
 
 Game, story and pixel art: **fallendrake0-droid**. Built with CEdev, GraphX, KeypadC, FileIOC and LibLoad. The release uses **ZX0** compression. [Third-party notices and corresponding source](licenses/NOTICE.txt).

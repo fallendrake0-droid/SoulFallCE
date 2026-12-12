@@ -314,6 +314,175 @@ static void movement(void) {
     puts("ok: facing rules, walk cycle, diagonal pacing, wall slide, doors and load");
 }
 
+/* Phase 5: world map navigation, node data, connections, story locks,
+   keeper lights and safety. The map is read-only: opening it must not
+   move the player or touch progression. */
+static void atlas(void) {
+    game_init();
+    new_game();
+    /* Pause -> Map -> atlas -> back, both close keys, same selection. */
+    tap(CLEAR);
+    assert(game.scene == PAUSED && !game.row);
+    tap(DOWN);
+    assert(game.row == 1);
+    tap(OK);
+    assert(game.scene == ATLAS);
+    Player before = game.p;
+    uint8_t facing = game.facing;
+    assert(!memcmp(&before, &game.p, sizeof before));
+    tap(BACK);
+    assert(game.scene == PAUSED && game.row == 1);
+    tap(OK);
+    assert(game.scene == ATLAS);
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.row == 1);
+    tap(UP);
+    tap(OK);
+    assert(game.scene == FIELD);
+    assert(!memcmp(&before, &game.p, sizeof before));
+    assert(game.facing == facing && !game.walk);
+
+    /* Seven unique nodes, each inside the pause panel with its label
+       line still above the bottom rule. */
+    static uint8_t seen[ROOM_COUNT][2];
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
+        uint8_t x, y;
+        assert(atlas_node(r, &x, &y));
+        /* Box trim stays inside the panel; the label line stays above
+           the bottom rule (x <= 280 would be vacuous for uint8_t). */
+        assert(x >= 49 && x <= 240 && y >= 58);
+        assert(y + 15 < 198);
+        for (uint8_t q = 0; q < r; ++q)
+            assert(seen[q][0] != x || seen[q][1] != y);
+        seen[r][0] = x;
+        seen[r][1] = y;
+    }
+    uint8_t jx, jy;
+    assert(!atlas_node(ROOM_COUNT, &jx, &jy));
+    assert(!atlas_node(UINT8_MAX, &jx, &jy));
+
+    /* Exactly the six real passages, each drawn once, none sealed, all
+       reciprocal in the current world, never a fake connection. */
+    unsigned links = 0;
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
+        for (uint8_t d = 0; d <= SOUTH; ++d) {
+            uint8_t peer;
+            bool shut;
+            if (!atlas_link(&game.p, r, d, &peer, &shut)) {
+                /* Either sealed, or the reciprocal twin owns the line. */
+                if (rooms[r].exit[d] != SEALED) {
+                    uint8_t other = rooms[r].exit[d];
+                    assert(other < ROOM_COUNT && other < r &&
+                           rooms[other].exit[d ^ 1] == r);
+                }
+                continue;
+            }
+            ++links;
+            assert(peer < ROOM_COUNT && rooms[r].exit[d] == peer);
+            assert(rooms[peer].exit[d ^ 1] == r);
+            assert(shut == (world_exit_locked(r, d, &game.p) ||
+                            world_exit_locked(peer, d ^ 1, &game.p)));
+        }
+    }
+    assert(links == 6);
+
+    /* Locked passages follow the real gates, answerable from any room. */
+    Player p = {0};
+    assert(world_exit_locked(LOCKS, EAST, &p));
+    assert(world_exit_locked(QUAY, NORTH, &p));
+    assert(world_exit_locked(STAIR, NORTH, &p));
+    assert(!world_exit_locked(BEACH, EAST, &p));
+    assert(!world_exit_locked(QUAY, SOUTH, &p));
+    assert(!world_exit_locked(QUAY, EAST, &p));
+    assert(!world_exit_locked(STAIR, SOUTH, &p));
+    p.cleared = BIT(CLACK);
+    assert(!world_exit_locked(LOCKS, EAST, &p));
+    assert(world_exit_locked(QUAY, NORTH, &p));
+    p.cleared |= BIT(BRIAR);
+    assert(world_exit_locked(QUAY, NORTH, &p)); /* one branch keeper short */
+    p.cleared |= BIT(NIB);
+    assert(!world_exit_locked(QUAY, NORTH, &p));
+    assert(world_exit_locked(STAIR, NORTH, &p));
+    p.cleared |= BIT(GALE);
+    assert(!world_exit_locked(STAIR, NORTH, &p));
+    /* The helper and the gameplay entry point never disagree. */
+    static const uint8_t gated[][2] = {{LOCKS, EAST}, {QUAY, NORTH}, {STAIR, NORTH}};
+    static const uint8_t clears[] = {0, BIT(CLACK), BIT(BRIAR), BIT(NIB),
+                                     BRANCHES, ALL_KEEPERS};
+    for (unsigned c = 0; c < sizeof clears / sizeof clears[0]; ++c) {
+        for (unsigned g = 0; g < sizeof gated / sizeof gated[0]; ++g) {
+            game.p.room = gated[g][0];
+            game.p.cleared = clears[c];
+            assert(world_exit_locked(gated[g][0], gated[g][1], &game.p) ==
+                   locked(gated[g][1]));
+        }
+    }
+    game.p = before;
+
+    /* A connection's lock state comes from both ends and tracks progress. */
+    uint8_t peer;
+    bool shut;
+    p = before;
+    p.cleared = 0;
+    assert(atlas_link(&p, LOCKS, EAST, &peer, &shut) && peer == QUAY && shut);
+    assert(!atlas_link(&p, QUAY, WEST, &peer, &shut)); /* twin owns the line */
+    p.cleared = ALL_KEEPERS;
+    assert(atlas_link(&p, LOCKS, EAST, &peer, &shut) && !shut);
+    assert(atlas_link(&p, STAIR, NORTH, &peer, &shut) && peer == CROWN && !shut);
+
+    /* Keeper lights: none on keeper-less rooms, open before the fight,
+       beaten after, spared visibly distinct. */
+    p.cleared = p.spared = 0;
+    assert(atlas_keeper(&p, BEACH) == ATLAS_NONE);
+    assert(atlas_keeper(&p, QUAY) == ATLAS_NONE);
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r)
+        if (rooms[r].keeper < KEEPERS) assert(atlas_keeper(&p, r) == ATLAS_OPEN);
+    p.cleared = BIT(CLACK);
+    assert(atlas_keeper(&p, LOCKS) == ATLAS_BEATEN);
+    assert(atlas_keeper(&p, WOOD) == ATLAS_OPEN);
+    p.cleared |= BIT(BRIAR);
+    p.spared = BIT(BRIAR);
+    assert(atlas_keeper(&p, WOOD) == ATLAS_SPARED);
+    assert(atlas_keeper(&p, LOCKS) == ATLAS_BEATEN);
+    p.cleared = ALL_KEEPERS;
+    p.spared = 0;
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r)
+        assert(atlas_keeper(&p, r) == (rooms[r].keeper < KEEPERS ? ATLAS_BEATEN
+                                                                : ATLAS_NONE));
+    p.spared = ALL_KEEPERS;
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r)
+        if (rooms[r].keeper < KEEPERS) assert(atlas_keeper(&p, r) == ATLAS_SPARED);
+    assert(atlas_keeper(NULL, LOCKS) == ATLAS_NONE);
+    assert(atlas_keeper(&p, ROOM_COUNT) == ATLAS_NONE);
+
+    /* Invalid inputs fail closed. */
+    assert(!atlas_link(NULL, BEACH, EAST, &peer, &shut));
+    assert(!atlas_link(&p, ROOM_COUNT, WEST, &peer, &shut));
+    assert(!atlas_link(&p, BEACH, 4, &peer, &shut));
+    screen(UINT8_MAX);
+    assert(game.scene == EXIT);
+
+    /* The objective is the live one and opening the map never changes
+       it (or the player). */
+    new_game();
+    const char *goal = objective();
+    for (int i = 0; i < 5; ++i) {
+        tap(CLEAR);
+        assert(game.scene == PAUSED && !game.row);
+        tap(DOWN);
+        tap(OK);
+        assert(game.scene == ATLAS && objective() == goal);
+        tap(BACK);
+        assert(game.scene == PAUSED && game.row == 1);
+        tap(UP);
+        tap(OK);
+        assert(game.scene == FIELD && objective() == goal);
+    }
+    assert(!memcmp(&before, &game.p, sizeof before));
+    assert(game.p.x == 40 && game.p.y == 80 && game.p.room == BEACH);
+    puts("ok: world map navigation, nodes, connections, locks, keepers and safety");
+}
+
 /* A few simple, reproducible arrow holds are enough to clear each pattern.
    Use the same routes in combat rather than suppressing damage. */
 static uint8_t dodge_key(const Soul *s) {
@@ -436,7 +605,7 @@ static void equipment(void) {
     game.p.hp = 7;
     game.p.caches = BIT(GROTTO);
     game.p.letter = DELIVERED;
-    tap(CLEAR); tap(DOWN); tap(OK); tap(OK);
+    tap(CLEAR); tap(DOWN); tap(DOWN); tap(OK); tap(OK);
     assert(game.scene == PACK && game.p.hp == 16 && game.p.stock[BUN] == 1);
     tap(BACK); tap(DOWN); tap(OK);
     assert(game.scene == PAUSED && game.p.charm == SHELL);
@@ -565,6 +734,7 @@ int main(void) {
     text_limits();
     geometry();
     movement();
+    atlas();
     patterns();
     battle_cases();
     equipment();

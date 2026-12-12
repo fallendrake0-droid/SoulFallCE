@@ -1,242 +1,263 @@
 {
- "transfer_files": [
-  "bin/SOULFALLCE.8xp"
- ],
- "target": {
-  "name": "SOULFALL",
-  "isASM": false
- },
- "delay_after_key": 100,
- "delay_after_step": 100,
- "sequence": [
-  "action|launch",
-  "hashWait|newTitle",
-  "key|up",
-  "key|2nd",
-  "hashWait|engineStatus",
-  "hashWait|keysIdle",
-  "hold|mode",
-  "delay|250",
-  "hashWait|enginePaused",
-  "release|mode",
-  "hold|left",
-  "hold|enter",
-  "hashWait|keysHeld",
-  "hashWait|enginePaused",
-  "release|enter",
-  "release|left",
-  "hashWait|keysIdle",
-  "key|mode",
-  "hashWait|engineStatus",
-  "key|del",
-  "hashWait|testReturn",
-  "key|down",
-  "hashWait|newTitle",
-  "key|down",
-  "key|2nd",
-  "hashWait|noSave",
-  "key|down",
-  "key|enter",
-  "hashWait|options",
-  "key|2nd",
-  "hashWait|instant",
-  "key|down",
-  "key|up",
-  "hashWait|instant",
-  "key|del",
-  "key|up",
-  "key|up",
-  "key|enter",
-  "hashWait|intro",
-  "key|2nd",
-  "hashWait|introNext",
-  "key|enter",
-  "hashWait|beach",
-  "key|2nd",
-  "hashWait|hint",
-  "key|enter",
-  "hashWait|beach",
-  "hold|left",
-  "delay|800",
-  "release|left",
-  "hashWait|westEdge",
-  "key|clear",
-  "hashWait|paused",
-  "key|down",
-  "key|down",
-  "key|down",
-  "hashWait|saveRow",
-  "key|2nd",
-  "hashWait|saved",
-  "key|down",
-  "key|2nd",
-  "hashWait|leave",
-  "key|down",
-  "key|enter",
-  "hashWait|continueTitle",
-  "key|clear",
-  "delay|1000",
-  "action|launch",
-  "delay|500",
-  "hashWait|continueTitle",
-  "key|enter",
-  "hashWait|westEdge"
- ],
- "hashes": {
-  "newTitle": {
-   "description": "Fresh start without a checkpoint; New Game selected",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "timeout": 5000,
-   "expected_CRCs": [
-    "6C787855"
-   ]
-  },
-  "engineStatus": {
-   "description": "Engine test header and Running status above the live counters",
-   "start": "vram2_start",
-   "size": 32000,
-   "expected_CRCs": [
-    "6846CD91"
-   ]
-  },
-  "keysIdle": {
-   "description": "Engine test rows 132-239 with all key lights off",
-   "start": "0xD5D100",
-   "size": 34560,
-   "expected_CRCs": [
-    "50621D3C"
-   ]
-  },
-  "enginePaused": {
-   "description": "Engine test stays paused while the key lights respond",
-   "start": "vram2_start",
-   "size": 32000,
-   "expected_CRCs": [
-    "F34F814B"
-   ]
-  },
-  "keysHeld": {
-   "description": "Engine test rows 132-239 with Left and Enter lit together",
-   "start": "0xD5D100",
-   "size": 34560,
-   "expected_CRCs": [
-    "8E4984A5"
-   ]
-  },
-  "testReturn": {
-   "description": "Back to title with Engine test selected",
-   "start": "vram_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "F00C974B"
-   ]
-  },
-  "noSave": {
-   "description": "Missing checkpoint notice after wrapping from Engine test",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "403BA538"
-   ]
-  },
-  "options": {
-   "description": "Options, normal text and standard tide",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "93C4383C"
-   ]
-  },
-  "instant": {
-   "description": "Instant text selected, including on return from the other row",
-   "start": "vram_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "93352A6F"
-   ]
-  },
-  "intro": {
-   "description": "Opening lamp dialogue with instant text",
-   "start": "vram_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "655293C3"
-   ]
-  },
-  "introNext": {
-   "description": "Second page of the lamp dialogue",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "DC6CDED2"
-   ]
-  },
-  "beach": {
-   "description": "Initial position on Wreck Beach",
-   "start": "vram_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "843B3B22"
-   ]
-  },
-  "hint": {
-   "description": "Instant help overlay at the starting position",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "CA27B996"
-   ]
-  },
-  "westEdge": {
-   "description": "Walker stopped at x=8, y=80, not the starting position",
-   "start": "vram_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "1E0D5BF3",
-    "B6912ABA"
-   ]
-  },
-  "paused": {
-   "description": "Field pause menu including Items, charm and Save",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "D0C1844B"
-   ]
-  },
-  "saveRow": {
-   "description": "Save highlighted after navigating through Items and charm",
-   "start": "vram_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "7932A64A"
-   ]
-  },
-  "saved": {
-   "description": "Save confirmation without a cursor change",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "E72127F2"
-   ]
-  },
-  "leave": {
-   "description": "Leave confirmation with Keep playing highlighted",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "expected_CRCs": [
-    "02BB5535"
-   ]
-  },
-  "continueTitle": {
-   "description": "Valid checkpoint found; Continue selected",
-   "start": "vram2_start",
-   "size": "vram_8_size",
-   "timeout": 5000,
-   "expected_CRCs": [
-    "1A9F86D2"
-   ]
-  }
- }
+    "transfer_files": [
+        "bin/SOULFALLCE.8xp"
+    ],
+    "target": {
+        "name": "SOULFALL",
+        "isASM": false
+    },
+    "delay_after_key": 100,
+    "delay_after_step": 100,
+    "sequence": [
+        "action|launch",
+        "hashWait|newTitle",
+        "key|up",
+        "key|2nd",
+        "hashWait|engineStatus",
+        "hashWait|keysIdle",
+        "hold|mode",
+        "delay|250",
+        "hashWait|enginePaused",
+        "release|mode",
+        "hold|left",
+        "hold|enter",
+        "hashWait|keysHeld",
+        "hashWait|enginePaused",
+        "release|enter",
+        "release|left",
+        "hashWait|keysIdle",
+        "key|mode",
+        "hashWait|engineStatus",
+        "key|del",
+        "hashWait|testReturn",
+        "key|down",
+        "hashWait|newTitle",
+        "key|down",
+        "key|2nd",
+        "hashWait|noSave",
+        "key|down",
+        "key|enter",
+        "hashWait|options",
+        "key|2nd",
+        "hashWait|instant",
+        "key|down",
+        "key|up",
+        "hashWait|instant",
+        "key|del",
+        "key|up",
+        "key|up",
+        "key|enter",
+        "hashWait|intro",
+        "key|2nd",
+        "hashWait|introNext",
+        "key|enter",
+        "hashWait|beach",
+        "key|2nd",
+        "hashWait|hint",
+        "key|enter",
+        "hashWait|beach",
+        "hold|left",
+        "delay|800",
+        "release|left",
+        "hashWait|westEdge",
+        "key|clear",
+        "hashWait|paused",
+        "key|down",
+        "key|enter",
+        "hashWait|map",
+        "key|del",
+        "hashWait|mapBack",
+        "key|down",
+        "key|down",
+        "key|down",
+        "hashWait|saveRow",
+        "key|2nd",
+        "hashWait|saved",
+        "key|down",
+        "key|2nd",
+        "hashWait|leave",
+        "key|down",
+        "key|enter",
+        "hashWait|continueTitle",
+        "key|clear",
+        "delay|1000",
+        "action|launch",
+        "delay|500",
+        "hashWait|continueTitle",
+        "key|enter",
+        "hashWait|westEdge"
+    ],
+    "hashes": {
+        "newTitle": {
+            "description": "Fresh start without a checkpoint; New Game selected",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "timeout": 5000,
+            "expected_CRCs": [
+                "6C787855"
+            ]
+        },
+        "engineStatus": {
+            "description": "Engine test header and Running status above the live counters",
+            "start": "vram2_start",
+            "size": 32000,
+            "expected_CRCs": [
+                "6846CD91"
+            ]
+        },
+        "keysIdle": {
+            "description": "Engine test rows 132-239 with all key lights off",
+            "start": "0xD5D100",
+            "size": 34560,
+            "expected_CRCs": [
+                "50621D3C"
+            ]
+        },
+        "enginePaused": {
+            "description": "Engine test stays paused while the key lights respond",
+            "start": "vram2_start",
+            "size": 32000,
+            "expected_CRCs": [
+                "F34F814B"
+            ]
+        },
+        "keysHeld": {
+            "description": "Engine test rows 132-239 with Left and Enter lit together",
+            "start": "0xD5D100",
+            "size": 34560,
+            "expected_CRCs": [
+                "8E4984A5"
+            ]
+        },
+        "testReturn": {
+            "description": "Back to title with Engine test selected",
+            "start": "vram_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "F00C974B"
+            ]
+        },
+        "noSave": {
+            "description": "Missing checkpoint notice after wrapping from Engine test",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "403BA538"
+            ]
+        },
+        "options": {
+            "description": "Options, normal text and standard tide",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "93C4383C"
+            ]
+        },
+        "instant": {
+            "description": "Instant text selected, including on return from the other row",
+            "start": "vram_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "93352A6F"
+            ]
+        },
+        "intro": {
+            "description": "Opening lamp dialogue with instant text",
+            "start": "vram_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "655293C3"
+            ]
+        },
+        "introNext": {
+            "description": "Second page of the lamp dialogue",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "DC6CDED2"
+            ]
+        },
+        "beach": {
+            "description": "Initial position on Wreck Beach",
+            "start": "vram_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "843B3B22"
+            ]
+        },
+        "hint": {
+            "description": "Instant help overlay at the starting position",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "CA27B996"
+            ]
+        },
+        "westEdge": {
+            "description": "Walker stopped at x=8, y=80, not the starting position",
+            "start": "vram_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "1E0D5BF3",
+                "B6912ABA"
+            ]
+        },
+        "paused": {
+            "description": "Field pause menu: Resume, Map, Items, charm, Save, Go to title (six rows) [CRC pending recapture: layout changed in 5.2]",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "00000000"
+            ]
+        },
+        "map": {
+            "description": "World map scene: seven nodes, connections, lights and objective [CRC pending recapture: needs a TI-OS ROM run]",
+            "expected_CRCs": [
+                "00000000"
+            ],
+            "size": "vram_8_size",
+            "start": "vram2_start"
+        },
+        "mapBack": {
+            "description": "Pause menu after closing the map with the Map row selected [CRC pending recapture: needs a TI-OS ROM run]",
+            "expected_CRCs": [
+                "00000000"
+            ],
+            "size": "vram_8_size",
+            "start": "vram_start"
+        },
+        "saveRow": {
+            "description": "Save highlighted after navigating through Items and charm [CRC pending recapture: layout changed in 5.2]",
+            "start": "vram_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "00000000"
+            ]
+        },
+        "saved": {
+            "description": "Save confirmation without a cursor change",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "E72127F2"
+            ]
+        },
+        "leave": {
+            "description": "Leave confirmation with Keep playing highlighted",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "expected_CRCs": [
+                "02BB5535"
+            ]
+        },
+        "continueTitle": {
+            "description": "Valid checkpoint found; Continue selected",
+            "start": "vram2_start",
+            "size": "vram_8_size",
+            "timeout": 5000,
+            "expected_CRCs": [
+                "1A9F86D2"
+            ]
+        }
+    }
 }

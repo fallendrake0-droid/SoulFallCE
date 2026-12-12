@@ -251,7 +251,7 @@ static void invalid_states(void) {
     /* A damaged cursor must not spend an item, overwrite a checkpoint,
        or select the destructive fallback in the leave menu. */
     static const struct { uint8_t scene, row; } bad[] = {
-        {TITLE, TITLE_ROWS}, {OPTIONS, 3}, {PAUSED, 5}, {PACK, ITEMS},
+        {TITLE, TITLE_ROWS}, {OPTIONS, 3}, {PAUSED, 6}, {PACK, ITEMS},
         {LEAVE, 2}, {COMMAND, 4}, {ACT, 2}, {ITEM, UINT8_MAX},
         {MERCY, 2}, {FALLEN, 2}, {TEST, 1}, {FIELD, 1}
     };

@@ -30,10 +30,12 @@ void game_init(void) {
 }
 
 /* Navigation, dispatch and resume must agree on the last valid cursor.
-   Scenes without a menu always use row zero. */
+   Scenes without a menu always use row zero. The field pause menu has
+   six entries since the map arrived (Resume, Map, Items, charm, Save,
+   Go to title). */
 static uint8_t last_row(uint8_t scene) {
     static const uint8_t last[EXIT + 1] = {
-        [TITLE] = TITLE_ROWS - 1, [OPTIONS] = 2, [TALK] = 1, [PAUSED] = 4,
+        [TITLE] = TITLE_ROWS - 1, [OPTIONS] = 2, [TALK] = 1, [PAUSED] = 5,
         [PACK] = ITEMS - 1, [LEAVE] = 1, [COMMAND] = COMMAND_ROWS - 1,
         [ACT] = 1, [ITEM] = ITEMS - 1, [MERCY] = 1, [FALLEN] = 1
     };
@@ -130,9 +132,10 @@ static void pause_step(uint8_t press) {
         screen(game.resume);
         game.row = game.resume_row;
     } else if (!(press & OK)) select_row(press);
-    else if (!field || game.row == 4) screen(LEAVE);
-    else if (game.row == 1) screen(PACK);
-    else if (game.row == 2) {
+    else if (!field || game.row == 5) screen(LEAVE);
+    else if (game.row == 1) screen(ATLAS); /* the world map, field only */
+    else if (game.row == 2) screen(PACK);
+    else if (game.row == 3) {
         switch_charm();
         game.redraw = MOTION;
     } else {
@@ -146,7 +149,8 @@ bool game_step(const Input *input) {
     game.redraw = STILL;
     uint8_t scene = game.scene;
     if (!valid_scene(scene, game.row) ||
-        (scene >= PAUSED && scene <= LEAVE && !valid_resume(scene))) {
+        ((scene == ATLAS || (scene >= PAUSED && scene <= LEAVE)) &&
+         !valid_resume(scene))) {
         screen(EXIT);
         return false;
     }
@@ -184,7 +188,7 @@ bool game_step(const Input *input) {
     case PACK:
         if (press & (BACK | CLEAR)) {
             screen(PAUSED);
-            game.row = 1;
+            game.row = 2;
         } else if (press & OK) {
             game.notice = use_item(game.row) ? "Restored HP" :
                           game.p.stock[game.row] ? "HP already full" : "None left";
@@ -196,6 +200,14 @@ bool game_step(const Input *input) {
         if ((press & (BACK | CLEAR)) || (!game.row && (press & OK))) screen(PAUSED);
         else if (press & OK) title_screen();
         else select_row(press);
+        break;
+    case ATLAS:
+        /* Read-only: DEL or CLEAR returns to the pause menu with the
+           Map row selected. Nothing else moves the cursor or the game. */
+        if (press & (BACK | CLEAR)) {
+            screen(PAUSED);
+            game.row = 1;
+        }
         break;
     case ENDING:
         if (press & (OK | BACK | CLEAR)) title_screen();

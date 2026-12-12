@@ -19,6 +19,7 @@ void gfx_SetColor(uint8_t index);
 void gfx_FillScreen(uint8_t index);
 void gfx_SetPixel(unsigned x, unsigned y);
 void gfx_HorizLine_NoClip(unsigned x, unsigned y, unsigned w);
+void gfx_Line_NoClip(int x1, int y1, int x2, int y2);
 void gfx_VertLine_NoClip(unsigned x, unsigned y, unsigned h);
 void gfx_FillRectangle_NoClip(unsigned x, unsigned y, unsigned w, unsigned h);
 void gfx_Rectangle_NoClip(unsigned x, unsigned y, unsigned w, unsigned h);

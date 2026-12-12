@@ -108,11 +108,63 @@ bool can_stand(uint8_t room, int x, int y) {
     return true;
 }
 
+/* The story gates, answerable for any room so the world map can show a
+   passage the player is not standing in. The gameplay entry point below
+   keeps its old signature and behaviour. */
+bool world_exit_locked(uint8_t room, uint8_t dir, const Player *p) {
+    uint8_t done = p->cleared;
+    return (dir == EAST && room == LOCKS && !(done & BIT(CLACK))) ||
+           (dir == NORTH && ((room == QUAY && (done & BRANCHES) != BRANCHES) ||
+                             (room == STAIR && !(done & BIT(GALE)))));
+}
+
 bool locked(uint8_t dir) {
-    uint8_t done = game.p.cleared;
-    return (dir == EAST && game.p.room == LOCKS && !(done & BIT(CLACK))) ||
-           (dir == NORTH && ((game.p.room == QUAY && (done & BRANCHES) != BRANCHES) ||
-                            (game.p.room == STAIR && !(done & BIT(GALE)))));
+    return world_exit_locked(game.p.room, dir, &game.p);
+}
+
+/* Map node centres, one pair per room, in RoomId order. Every centre sits
+   inside the pause panel with room for its label below and its keeper
+   light above; _Static_assert keeps the table tied to ROOM_COUNT. */
+static const uint8_t atlas_nodes[ROOM_COUNT][2] = {
+    /* BEACH */ {66, 122},  /* LOCKS */ {114, 122},
+    /* QUAY  */ {162, 122}, /* WOOD  */ {162, 158},
+    /* GROTTO*/ {210, 122}, /* STAIR */ {162, 96},
+    /* CROWN */ {162, 70}
+};
+_Static_assert(sizeof atlas_nodes == ROOM_COUNT * 2, "One node per room");
+
+bool atlas_node(uint8_t room, uint8_t *x, uint8_t *y) {
+    if (room >= ROOM_COUNT || !x || !y) return false;
+    *x = atlas_nodes[room][0];
+    *y = atlas_nodes[room][1];
+    return true;
+}
+
+/* Draw each connection once: the lower room id owns reciprocal pairs, and
+   a one-way exit is drawn from its own side. The lock state comes from
+   both ends, so a gate blocks the line no matter which side it is on. */
+bool atlas_link(const Player *p, uint8_t room, uint8_t dir,
+                uint8_t *peer, bool *locked_passage) {
+    if (room >= ROOM_COUNT || dir > SOUTH || !p || !peer || !locked_passage)
+        return false;
+    uint8_t other = rooms[room].exit[dir];
+    if (other == SEALED || other >= ROOM_COUNT) return false;
+    uint8_t back = dir ^ 1; /* WEST<->EAST, NORTH<->SOUTH */
+    if (other < room && rooms[other].exit[back] == room) return false;
+    *peer = other;
+    *locked_passage = world_exit_locked(room, dir, p) ||
+                      world_exit_locked(other, back, p);
+    return true;
+}
+
+/* Keeper light state for a room: none, unresolved, defeated, spared.
+   Spared wins over defeated so a peaceful clear reads as spared. */
+uint8_t atlas_keeper(const Player *p, uint8_t room) {
+    if (!p || room >= ROOM_COUNT || rooms[room].keeper >= KEEPERS) return ATLAS_NONE;
+    uint8_t bit = (uint8_t)BIT(rooms[room].keeper);
+    if (p->spared & bit) return ATLAS_SPARED;
+    if (p->cleared & bit) return ATLAS_BEATEN;
+    return ATLAS_OPEN;
 }
 
 /* Returns false when the doorway is sealed or locked, so callers can use

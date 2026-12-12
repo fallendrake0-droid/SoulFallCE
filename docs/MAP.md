@@ -1,0 +1,160 @@
+# SoulFallCE 5.2 — In-game world map
+
+**Phase 5** adds a read-only world map to the pause menu: all seven
+rooms, their real connections, the live story locks, keeper progress and
+the current objective — drawn straight from the authoritative `rooms[]`
+data. The seven-room world, collision, transitions, interactions and
+saves are untouched, and **the save format is byte-for-byte unchanged**
+(12-byte `Player`, `SAVE_VERSION` as in 1.0–4.2).
+
+All numbers below come from the Debian host build and, where marked,
+the simulated 48 MHz CEmu core. **No physical calculator and no TI-OS
+ROM were used.**
+
+## How to open and close the map
+
+1. While **exploring the field**, press `CLEAR` to open the pause menu.
+2. The pause menu now has six rows: **Resume, Map, Items, [charm], Save,
+   Go to title**. Move to **Map** and press `2nd`/`ENTER`.
+3. The **WORLD MAP** screen opens.
+4. Press `DEL` or `CLEAR` to return to the pause menu with **Map**
+   still selected; press `2nd` on **Resume** (or `CLEAR`/`DEL` from the
+   pause menu) to continue playing.
+
+The map is available **only** from the field pause menu. Dialogue,
+battle and Engine-test pauses keep their old two-row menus, and the map
+can never be reached from them. Opening or closing the map changes
+nothing: room, coordinates, facing, walk cycle, inventory, charm,
+keeper progress and objective are all exactly as you left them, and the
+map cannot trigger an interaction.
+
+## The seven locations
+
+Nodes are laid out to mirror the real connections (one static byte pair
+per room, asserted against `ROOM_COUNT` at compile time):
+
+| Node | Short label | Position |
+|---|---|---|
+| Wreck Beach | Beach | far left |
+| Salt Locks | Locks | between Beach and Lamplow |
+| Lamplow | Lamplow | centre of the horizontal row |
+| Bellwood | Bellwood | below Lamplow |
+| Ink Grotto | Grotto | right of Lamplow |
+| Wind Stair | Stair | above Lamplow |
+| Bell Crown | Crown | top, above Wind Stair |
+
+The **full current room name** is printed at the top of the panel at
+all times, so the short labels never leave you guessing. The current
+room's node is filled gold with an ivory frame plus a second gold rim —
+immediately recognisable against the night-blue nodes.
+
+## Connections
+
+Lines are drawn by iterating `rooms[r].exit[dir]` through
+`atlas_link()` — there is **no second connection table** that could drift
+out of sync with the world:
+
+- **Mint** line = passage open right now.
+- **Peach** line = passage exists but is locked by the story.
+- **No line** = sealed (non-existent) passage.
+
+Each reciprocal pair is drawn exactly once (the lower room id owns it;
+one-way exits would be drawn from their own side). The lock colour is
+computed from **both ends** of the passage, so a gate blocks the line no
+matter which side you look at.
+
+## Locked passages (accurate to story progress)
+
+The pure helper `world_exit_locked(room, direction, player)` answers for
+any room; the gameplay `locked()` function now delegates to it, so the
+map and the doors can never disagree:
+
+| Passage | Locked until |
+|---|---|
+| Salt Locks → east | **Clack** cleared |
+| Lamplow → north | **Briar and Nib** both cleared (one is not enough) |
+| Wind Stair → north | **Gale** cleared |
+
+## Keeper progress
+
+Each room that actually has a keeper shows a 3×3 light above its node —
+rooms without a keeper (Wreck Beach, Lamplow) show nothing:
+
+| Light | Meaning |
+|---|---|
+| Wine (dark red) | keeper unresolved |
+| Sun (bright gold) | keeper defeated |
+| Mint | keeper spared (visibly different from defeated) |
+
+The lights read `game.p.cleared` / `game.p.spared` directly — the same
+bytes the battle code uses. There is no duplicate progress store.
+
+## Objective
+
+The live `objective()` string is printed on its own line at the bottom
+of the panel — the same function the pause-menu hint uses, so it always
+matches your actual next step ("East to the locks", "Meet Clack",
+"Climb north", …).
+
+## Rendering behaviour
+
+- The map is a proper scene (`ATLAS`) in the existing state machine,
+  reached only from the field pause menu and returning to it with the
+  Map row selected.
+- It draws through the Phase 3 renderer: two GraphX pages, per-page
+  history, deferred LCD copy. Opening the map is **one cold full-screen
+  paint**; while the map is open the engine sees `redraw == STILL`, so
+  **zero** CPU is spent on it per frame, and no third graphics buffer
+  exists.
+- Draw order is background → connections → opaque node boxes → label
+  backdrops → labels → keeper lights → objective, so no line ever
+  shows through a label and no ghost pixels survive a close/reopen.
+
+## Memory and size
+
+| Item | 4.2 | 5.2 |
+|---|---|---|
+| Writable static RAM (BSS) | 363 B | 363 B — **the map adds none** (verified: `.bss` still `D052C6`–`D05431`) |
+| Release `.text` | 28,164 B | 29,683 B |
+| Release `.rodata` | 15,551 B | 15,722 B (+14 B node table, short labels, map strings) |
+| Release `.8xp` | 23,808 B | **24,684 B** (+876, still ZX0-compressed) |
+| Debug `.8xp` | 45,666 B | 47,356 B |
+| `draw_atlas` stack frame | — | 29 B (largest single frame remains `save_write` at 52 B) |
+
+There is no dynamic allocation, no map bitmap, no sprite cache and no
+temporary connection array: the map is drawn from ~14 bytes of
+coordinates plus the existing room data. The only new writable bytes in
+the whole phase are none — `ATLAS` reuses `game` fields that already
+existed.
+
+## Tests
+
+`make test` runs **25 host groups** under ASan/UBSan — the original 23
+plus (2,239 cold paints matched in the renderer suite):
+
+- `atlas()` — pause→Map→open→close (both `DEL` and `CLEAR`)→resume with
+  room/coordinates/facing/progression byte-identical; seven unique
+  nodes inside the panel; exactly six connections, each drawn once,
+  every one reciprocal, sealed passages never drawn; every locked gate
+  before and after its requirements (including one-branch-keeper
+  half-states); `world_exit_locked` ≡ `locked()` for all gate/clear
+  combinations; keeper lights for none/open/beaten/spared and invalid
+  ids; five consecutive open/close cycles without drift.
+- `atlas_view()` — real-renderer pixels: gold current node and rim,
+  mint/peach connection colours at exact midpoints (open vs gated,
+  before **and** after setting `cleared`), keeper light colours, the
+  objective line, one-cold-screen budget (`copied == 0`), clean return
+  to the pause menu, and cold-replay equality for every frame via
+  `compare()`.
+
+## Known limitations
+
+- The map shows all seven rooms from the start; there is no fog of war
+  or visited-room history (nothing is persisted — saves are unchanged).
+- It is read-only: no panning, no fast travel, no map markers beyond
+  the current room and keeper lights.
+- The scene is static while open; story progress made in another session
+  simply appears next time you open it (there is nothing to update).
+- CEmu screenshots and any native-level checks depend on the
+  environment's emulator tooling; host pixel tests are the authoritative
+  visual regression here.

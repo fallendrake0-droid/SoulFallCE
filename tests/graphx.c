@@ -77,6 +77,23 @@ void gfx_SetColor(uint8_t index) { color = index; }
 void gfx_FillScreen(uint8_t index) { paint(0, 0, W, H, index); filled += W * H; }
 void gfx_SetPixel(unsigned x, unsigned y) { paint(x, y, 1, 1, color); }
 void gfx_HorizLine_NoClip(unsigned x, unsigned y, unsigned w) { paint(x, y, w, 1, color); }
+/* Straight lines for the world map's connections. Clipped to the LCD;
+   like the other line helpers it does not touch the filled counter. */
+void gfx_Line_NoClip(int x1, int y1, int x2, int y2) {
+    assert(color >= INK && color <= SAND);
+    int dx = x2 > x1 ? x2 - x1 : x1 - x2, sx = x1 < x2 ? 1 : -1;
+    int dy = y2 > y1 ? y1 - y2 : y2 - y1, sy = y1 < y2 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        if (x1 >= 0 && x1 < W && y1 >= 0 && y1 < H)
+            draw[(unsigned)y1 * W + (unsigned)x1] = color;
+        if (x1 == x2 && y1 == y2) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x1 += sx; }
+        if (e2 <= dx) { err += dx; y1 += sy; }
+    }
+}
+
 void gfx_VertLine_NoClip(unsigned x, unsigned y, unsigned h) { paint(x, y, 1, h, color); }
 
 void gfx_FillRectangle_NoClip(unsigned x, unsigned y, unsigned w, unsigned h) {

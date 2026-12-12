@@ -32,6 +32,7 @@ void type_text(int x, uint8_t y);
 void draw_battle(uint8_t prior, uint8_t page);
 void draw_ending(void);
 void draw_pause(Menu *old);
+void draw_atlas(Menu *old);
 void draw_title(Menu *old);
 void draw_settings(void);
 void draw_credits(void);

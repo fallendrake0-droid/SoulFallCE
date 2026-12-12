@@ -1,6 +1,6 @@
 # Building SoulFallCE 4.2
 
-This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-4.2.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 4 movement report](MOVEMENT.md), [Phase 3 renderer report](GRAPHICS.md) and [engine notes](ENGINE.md) record the build environment, tests and limits of the measurements.
+This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-5.2.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 4 movement report](MOVEMENT.md), [Phase 3 renderer report](GRAPHICS.md) and [engine notes](ENGINE.md) record the build environment, tests and limits of the measurements.
 
 ## Install CEdev on Debian Linux
 
@@ -43,8 +43,8 @@ Expect `v13.0`, the corresponding `CEdev` root and `meta/makefile.mk`, and Clang
 Use the checkout containing `Makefile`, `VERSION`, `src/` and `tools/`. If you downloaded the ZIP instead, run the following from the directory containing it:
 
 ```sh
-unzip SoulFallCE-4.2.zip -d SoulFallCE-4.2
-(cd SoulFallCE-4.2 && sha256sum -c SHA256SUMS)
+unzip SoulFallCE-5.2.zip -d SoulFallCE-4.2
+(cd SoulFallCE-5.2 && sha256sum -c SHA256SUMS)
 cd SoulFallCE-4.2/source
 ```
 
@@ -97,7 +97,7 @@ For the standard 30 Hz build expect **21,312 B** release and **40,149 B** debug.
 Use a fresh dump of your **own TI-84 Plus CE with OS 5.3.6.0022**. No ROM or saved emulator state is included. Start with no `SFCEVA` or `SFCEVB`. From a checkout:
 
 ```sh
-unzip -o release/SoulFallCE-4.2.zip 'libraries/*' -d build
+unzip -o release/SoulFallCE-5.2.zip 'libraries/*' -d build
 unset AUTOTESTER_LIBS_GROUP
 export AUTOTESTER_LIBS_DIR="$PWD/build/libraries"
 export AUTOTESTER_ROM="/absolute/path/to/your/calculator.rom"
@@ -116,9 +116,9 @@ Use the ZIP's `libraries/` directory or the extracted folder containing the indi
 
 ```sh
 make clean && make test && make
-unzip -o release/SoulFallCE-4.2.zip 'libraries/*' -d build
-python3 tools/package.py build/libraries bin/SoulFallCE-4.2.zip
-unzip -t bin/SoulFallCE-4.2.zip
+unzip -o release/SoulFallCE-5.2.zip 'libraries/*' -d build
+python3 tools/package.py build/libraries bin/SoulFallCE-5.2.zip
+unzip -t bin/SoulFallCE-5.2.zip
 ```
 
 The script verifies the program, the installation sheet version and the four pinned library hashes, then includes the relinkable source, notices and `SHA256SUMS` for the five transfer files. To check an extracted ZIP, run `sha256sum -c SHA256SUMS` at its root. See [third-party notices](../licenses/NOTICE.txt) for corresponding sources and relinking.
