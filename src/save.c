@@ -22,9 +22,11 @@ _Static_assert(sizeof(Player) == CRC - PAYLOAD && offsetof(Player, room) == 0 &&
                offsetof(Player, letter) == 9 && offsetof(Player, tune) == 10 &&
                offsetof(Player, charm) == 11, "Save format 1 layout changed");
 
-static uint16_t checksum(const uint8_t *s) {
+/* CRC-16/CCITT over `length` bytes: poly 0x1021, init 0xFFFF. Shared
+   with the ending archive so both records compute it identically. */
+uint16_t sf_crc(const uint8_t *s, uint8_t length) {
     uint16_t crc = 0xffff;
-    for (uint8_t i = 0; i < CRC; ++i) {
+    for (uint8_t i = 0; i < length; ++i) {
         crc ^= (uint16_t)s[i] << 8;
         for (uint8_t j = 0; j < 8; ++j)
             crc = (uint16_t)((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
@@ -35,7 +37,7 @@ static uint16_t checksum(const uint8_t *s) {
 static void encode(uint8_t *d, const Player *p, uint8_t serial) {
     d[0] = 'S'; d[1] = 'F'; d[2] = FORMAT; d[3] = serial;
     memcpy(d + PAYLOAD, p, sizeof *p);
-    uint16_t crc = checksum(d);
+    uint16_t crc = sf_crc(d, CRC);
     d[CRC] = (uint8_t)crc;
     d[CRC + 1] = crc >> 8;
 }
@@ -72,7 +74,7 @@ static uint8_t read_slot(uint8_t index, Slot *slot) {
     bool failed = size == UINT16_MAX || (size == RECORD && ti_Read(d, RECORD, 1, f) != 1);
     if (!ti_Close(f) || failed) return READ_FAILED;
     if (size != RECORD || d[0] != 'S' || d[1] != 'F' || d[2] != FORMAT ||
-        checksum(d) != (d[CRC] | ((uint16_t)d[CRC + 1] << 8))) return DAMAGED;
+        sf_crc(d, CRC) != (d[CRC] | ((uint16_t)d[CRC + 1] << 8))) return DAMAGED;
     Player p;
     decode(&p, d);
     return valid(&p) ? READY : DAMAGED;

@@ -1,6 +1,8 @@
 #include <assert.h>
+#include <string.h>
 #include "ui.h"
 #include "save.h"
+#include "archive.h"
 
 void rect(int x, uint8_t y, int w, uint8_t h, uint8_t color) {
     assert(x >= 0 && w > 0 && h && x + w <= GFX_LCD_WIDTH && y + h <= GFX_LCD_HEIGHT);
@@ -65,6 +67,9 @@ bool option(int x, uint8_t y, int w, const char *s, uint8_t row) {
     } else {
         if (game.redraw != FULL) rect(x, y, w, 20, NIGHT);
         if (game.scene == TITLE && row == 1 && game.save_state < READY) color = HAZE;
+        /* Gallery rows without their ending read as locked. */
+        if (game.scene == GALLERY && !(game.archive_mask & (uint8_t)(1u << row)))
+            color = HAZE;
     }
     text(x + 22, y + 6, color, s);
     return true;
@@ -78,8 +83,9 @@ static void stars(uint8_t first, uint8_t limit) {
        handled patterns (a one-line OR chain trips a z80-15.0.7 backend
        bug: "unable to legalize instruction ... G_AND (s20)"). */
     bool atlas = game.scene == ATLAS;
+    bool gallery = game.scene == GALLERY;
     bool menu = (game.scene == PAUSED && game.resume != TEST) || game.scene == PACK ||
-                game.scene == LEAVE || atlas;
+                game.scene == LEAVE || atlas || gallery;
     /* Additive steps instead of two integer divides per star. */
     int x = 6;
     uint8_t y = 8;
@@ -174,8 +180,9 @@ static void beacon(void) {
     bool menu = game.scene == TITLE;
     gfx_FillScreen(NIGHT);
     stars(0, 79);
-    /* The title panel covers x=166..309 from y=84 through 209. Leave
-       its interior dark instead of painting the sky and water twice. */
+    /* The title panel covers x=166..309 from y=84 through 213 (six
+       rows since the Endings row arrived). Leave its interior dark
+       instead of painting the sky and water twice. */
     static const uint8_t bands[] = {BLUE, PLUM, DUSK, ROSE, PEACH};
     rect(0, 76, 320, 15, bands[0]);
     for (uint8_t i = 1; i < 5; ++i) {
@@ -236,7 +243,9 @@ static void hint(Menu *old, uint8_t y, uint8_t color, const char *s) {
     bool title_hint = game.scene == TITLE;
     if (game.redraw != FULL) {
         if (old->hint == s) return;
-        if (title_hint) rect(171, y, 134, 8, NIGHT);
+        /* The title hint sits on the full-width blue horizon band at
+           y76: restore that band's colour so a cold paint matches. */
+        if (title_hint) rect(171, y, 134, 8, y == 76 ? BLUE : NIGHT);
         else rect(39, y, 242, 8, NIGHT);
     }
     old->hint = s;
@@ -245,20 +254,40 @@ static void hint(Menu *old, uint8_t y, uint8_t color, const char *s) {
 
 void draw_title(Menu *old) {
     static const char *const entries[] = {"New Game", "Continue", "Options", "Credits", "Engine test"};
-    _Static_assert(sizeof entries / sizeof entries[0] == TITLE_ROWS, "Missing title entry");
+    _Static_assert(sizeof entries / sizeof entries[0] == GALLERY_ROW, "Missing title entry");
     if (game.redraw == FULL) {
         beacon();
         logo();
-        border(166, 84, 144, 126, 5, GOLD);
+        /* Six rows: the frame reaches y213 (was y209), clear of row 6
+           ending at y208 and of the footer at y217. */
+        border(166, 84, 144, 130, 5, GOLD);
         footer("Arrows: move    2nd/ENTER: OK    CLEAR: exit");
         rect(171, 89, 134, 2, NIGHT);
     }
-    for (uint8_t i = 0; i < TITLE_ROWS; ++i)
-        option(177, 89 + 20 * i, 122, entries[i], i);
+    /* The Endings label is built from fixed pieces: the count comes
+       from the verified archive mask, and an unusable archive reads
+       n/a rather than a misleading 0/4. */
+    static char endings[12];
+    for (uint8_t i = 0; i < TITLE_ROWS; ++i) {
+        const char *label = i < GALLERY_ROW ? entries[i] : "";
+        if (i == GALLERY_ROW) {
+            memcpy(endings, "Endings", 7);
+            if (game.archive_status <= ARCHIVE_RECOVERED) {
+                endings[7] = (char)('0' + count_bits(game.archive_mask & 0x0f));
+                endings[8] = '/';
+                endings[9] = '4';
+                endings[10] = 0;
+            } else memcpy(endings + 7, " n/a", 5);
+            label = endings;
+        }
+        option(177, 89 + 20 * i, 122, label, i);
+    }
     const char *notice = game.notice;
     if (!notice && game.save_state == DAMAGED) notice = "Save damaged";
     if (!notice && game.save_state == RECOVERED) notice = "Backup found";
-    hint(old, 192, notice ? PEACH : LILAC, notice ? notice : "SoulFallCE  " SF_VERSION);
+    /* The menu now reaches y208, so the hint line sits above it on the
+       horizon band where no menu or artwork pixel is drawn. */
+    hint(old, 76, notice ? PEACH : LILAC, notice ? notice : "SoulFallCE  " SF_VERSION);
 }
 
 void draw_settings(void) {
@@ -287,6 +316,29 @@ void draw_credits(void) {
     footer("2nd or DEL: back");
 }
 
+/* The Endings gallery: four archive rows, strictly read-only. Locked
+   rows stay navigable but read as dim; the notice line (always cleared
+   first, like the ending failure band) explains a locked row or a
+   broken archive. */
+void draw_gallery(void) {
+    static const char *const names[] = {"CHORUS", "ECHO", "SILENCE", "NIGHT WATCH"};
+    /* The backdrop and frame only on a cold paint: like the pause and
+       options menus, warm frames repaint rows and text over the page
+       that is already there. */
+    if (game.redraw == FULL) {
+        night_sky();
+        heading(15, "ENDINGS");
+        border(36, 44, 248, 155, 3, DENIM);
+        frame(36, 47, 248, 2, SUN);
+        frame(36, 196, 248, 2, SUN);
+    }
+    for (uint8_t i = 0; i < 4; ++i)
+        option(60, 70 + 21 * i, 200, names[i], i);
+    footer("DEL: title    2nd: view");
+    rect(60, 160, 200, 9, NIGHT);
+    if (game.notice) center(160, 161, PEACH, game.notice);
+}
+
 void draw_ending(void) {
     static const char *const names[] = {"CHORUS", "ECHO", "SILENCE", "NIGHT WATCH"};
     static const char *const first[] = {
@@ -301,13 +353,18 @@ void draw_ending(void) {
         "Not one voice answers the morning.",
         "One by one, the boats come home."
     };
+    /* Never let an invalid ending id index these tables. */
+    if (game.ending > WATCH) return;
     beacon();
     heading(10, names[game.ending]);
     center(160, 37, IVORY, first[game.ending]);
     center(160, 54, FOAM, last[game.ending]);
     rect(166, 89, 143, 103, INK);
     frame(169, 92, 137, 97, GOLD);
-    if (game.p.letter == DELIVERED) {
+    /* Archived: the neutral original art only, never the live letter
+       state. A live ending keeps the lamp art and its statistics. */
+    bool archived = game.end_origin == END_GALLERY;
+    if (!archived && game.p.letter == DELIVERED) {
         sprite(MOTH, 200, 110, 2);
         sprite(MAIL, 245, 110, 2);
         center(237, 153, SUN, "A lamp for two.");
@@ -315,10 +372,20 @@ void draw_ending(void) {
         sprite(LIGHT, 222, 110, 2);
         center(237, 153, SUN, "The Tide Bell");
     }
-    text(184, 171, LILAC, "Voices: ");
-    gfx_PrintUInt(count_bits(game.p.spared), 1);
-    gfx_PrintString(" / 5");
-    footer("THE END      2nd: title");
+    if (archived) text(184, 171, LILAC, "From the archive");
+    else {
+        text(184, 171, LILAC, "Voices: ");
+        gfx_PrintUInt(count_bits(game.p.spared), 1);
+        gfx_PrintString(" / 5");
+    }
+    footer(game.end_origin == END_GALLERY ? "THE END      2nd: gallery"
+                                          : "THE END      2nd: title");
+    /* A live ending whose archive write failed says so here, on every
+       paint, and never claims the ending was archived. The band sits
+       between the art panel (y191) and the footer (y217). */
+    rect(48, 193, 224, 9, NIGHT);
+    if (game.end_origin != END_GALLERY && !game.end_stored)
+        text(48, 193, PEACH, "Archive save failed - DEL: retry");
 }
 
 void item_option(int x, uint8_t y, uint8_t id) {

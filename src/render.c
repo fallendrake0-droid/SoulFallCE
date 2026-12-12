@@ -249,6 +249,12 @@ void render(const Input *input, const Timing *timer) {
         if (game.scene == OPTIONS) draw_settings();
         else draw_credits();
         break;
+    case GALLERY:
+        /* Opened from the title: keep the hidden title page until the
+           first cursor change, exactly like Options and Credits. */
+        if (previous_scene == TITLE) pending = INTERRUPTED;
+        draw_gallery();
+        break;
     case FIELD:
         if (reveal) pending = box_y;
         else {

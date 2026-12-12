@@ -4,8 +4,10 @@
 #include <string.h>
 #include "game.h"
 #include "save.h"
+#include "archive.h"
 
 void test_save(void);
+void test_archive(void);
 void test_engine(void);
 
 static void step(uint8_t keys) {
@@ -37,6 +39,8 @@ static void menus(void) {
     tap(OK); tap(DOWN);
     assert(game.scene == TITLE && game.row == TEST_ROW);
     tap(DOWN);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    tap(DOWN);
     assert(game.scene == TITLE && !game.row);
     game.settings = 0;
     tap(OK);
@@ -64,6 +68,132 @@ static void menus(void) {
     tap(UP); tap(OK); tap(DOWN); tap(OK);
     assert(game.scene == TITLE);
     puts("ok: startup key, menus, held inputs, dialogue reveal/skip, collision");
+}
+
+/* Phase 6: the six-row title, the Endings gallery, locked versus
+   unlocked rows, and the archived ending view's read-only return. The
+   archive seeds itself through the real API; the Player is never
+   touched by anything in here. */
+static void gallery_test(void) {
+    uint8_t mask = 0;
+    game_init();
+    step(ENTER);
+    assert(game.scene == TITLE && game.redraw == FULL);
+    assert(TITLE_ROWS == 6 && GALLERY_ROW == 5 && TEST_ROW == 4);
+
+    /* Wrap both ways across six rows; row 4 stays Engine test. */
+    tap(UP);
+    assert(game.row == GALLERY_ROW);
+    tap(UP);
+    assert(game.row == TEST_ROW);
+    tap(DOWN);
+    assert(game.row == GALLERY_ROW);
+    tap(DOWN);
+    assert(game.row == 0);
+
+    /* Row 5 opens the gallery with no save required. */
+    for (int i = 0; i < 5; ++i) tap(DOWN);
+    assert(game.row == GALLERY_ROW);
+    tap(OK);
+    assert(game.scene == GALLERY && game.row == 0);
+    Player untouched = game.p;
+    uint8_t resume = game.resume;
+    tap(DOWN);
+    tap(OK); /* ECHO is locked on an empty archive */
+    assert(game.scene == GALLERY && game.notice &&
+           !strcmp(game.notice, "Not yet discovered"));
+    tap(DOWN); tap(DOWN);
+    assert(game.row == 3);
+    tap(DOWN);
+    assert(game.row == 0); /* wraps within the gallery */
+    tap(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    assert(!memcmp(&untouched, &game.p, sizeof untouched));
+    assert(game.resume == resume);
+
+    /* Seed two endings through the real API; the title reads the mask
+       back on entry and new games never clear it. */
+    assert(archive_record(CHORUS, &mask));
+    assert(archive_record(SILENCE, &mask));
+    title_screen();
+    assert(game.archive_status <= ARCHIVE_RECOVERED);
+    assert((game.archive_mask & 0x0f) == (BIT(CHORUS) | BIT(SILENCE)));
+    new_game();
+    /* new_game() enters the field but never clears the archive. */
+    assert((game.archive_mask & 0x0f) == (BIT(CHORUS) | BIT(SILENCE)));
+    untouched = game.p;
+    title_screen();
+    for (int i = 0; i < 5; ++i) tap(DOWN);
+    tap(OK);
+    assert(game.scene == GALLERY);
+
+    /* Unlocked row 0 opens the archived CHORUS view, returns to its
+       own gallery row, and never writes one byte of Player state. */
+    tap(OK);
+    assert(game.scene == ENDING && game.ending == CHORUS &&
+           game.end_origin == END_GALLERY && game.gallery_row == 0);
+    assert(!memcmp(&untouched, &game.p, sizeof untouched));
+    tap(BACK);
+    assert(game.scene == GALLERY && game.row == 0);
+    assert(!memcmp(&untouched, &game.p, sizeof untouched));
+
+    /* Locked row 1 refuses with the notice, still on the gallery. */
+    tap(DOWN);
+    tap(OK);
+    assert(game.scene == GALLERY && game.notice &&
+           !strcmp(game.notice, "Not yet discovered"));
+
+    /* Unlocked row 2 opens SILENCE; CLEAR returns to row 2. */
+    tap(DOWN);
+    tap(OK);
+    assert(game.scene == ENDING && game.ending == SILENCE &&
+           game.end_origin == END_GALLERY && game.gallery_row == 2);
+    assert(!memcmp(&untouched, &game.p, sizeof untouched));
+    tap(CLEAR);
+    assert(game.scene == GALLERY && game.row == 2);
+
+    /* Locked row 3 refuses too; DEL leaves to the Endings row. */
+    tap(DOWN);
+    tap(OK);
+    assert(game.scene == GALLERY && game.notice);
+    tap(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+
+    /* A live ending whose write failed: DEL retries in place, and only
+       a successful retry leaves the screen archived. Inject the failed
+       state directly; the storage side is covered in test_archive. */
+    game.scene = ENDING;
+    game.row = 0;
+    game.ending = ECHO;
+    game.end_origin = END_LIVE;
+    game.end_stored = 0;
+    game.redraw = FULL;
+    assert(!(game.archive_mask & BIT(ECHO)));
+    tap(BACK);
+    assert(game.scene == ENDING && game.end_stored);
+    assert(game.archive_mask & BIT(ECHO));
+    tap(BACK);
+    assert(game.scene == TITLE);
+
+    /* An invalid gallery cursor fails closed. */
+    game.scene = GALLERY;
+    game.row = 4;
+    game.redraw = FULL;
+    Input quiet = {0};
+    assert(!game_step(&quiet)); /* invalid cursor fails closed */
+    assert(game.scene == EXIT);
+
+    /* An invalid ending id is rejected before any view. */
+    game.scene = ENDING;
+    game.row = 0;
+    game.ending = 4;
+    game.end_origin = END_LIVE;
+    game.redraw = FULL;
+    assert(!game_step(&quiet)); /* bad ending id fails closed */
+    assert(game.scene == EXIT);
+
+    game_init();
+    puts("ok: six-row title, gallery locks and notices, archived view read-only, fail-closed cursors");
 }
 
 static void text_limits(void) {
@@ -723,13 +853,19 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
     if (stay) tap(RIGHT);
     tap(OK);
     assert(game.scene == ENDING && game.ending == ending);
+    /* The final choice records the ending in the archive before the
+       ending screen exists, and the live view keeps its own origin. */
+    assert(game.end_origin == END_LIVE && game.end_stored);
+    assert(game.archive_mask & BIT(ending));
     tap(OK);
     assert(game.scene == TITLE);
 }
 
 int main(void) {
     test_save();
+    test_archive();
     test_engine();
+    gallery_test();
     menus();
     text_limits();
     geometry();

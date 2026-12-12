@@ -88,7 +88,9 @@ static const Step script[] = {
     {ENTER | CLEAR | MODE | UP, TITLE, 0, FULL},
     {ENTER | CLEAR | MODE | UP, TITLE, 0, STILL},
     {0, TITLE, 0, STILL},
-    {UP | MODE, TITLE, TEST_ROW, MOTION},
+    {UP | MODE, TITLE, GALLERY_ROW, MOTION},
+    /* UP is still held from the wrap: LEFT is the fresh row-up press. */
+    {LEFT | MODE, TITLE, TEST_ROW, MOTION},
     {UP | MODE | SECOND, TEST, 0, FULL},
     {SECOND | ENTER, TEST, 0, MOTION},
     {ENTER, TEST, 0, MOTION},
@@ -114,6 +116,9 @@ static bool scripted, inject_fault;
 uint8_t kb_Data[8];
 
 static void expect_state(unsigned index) {
+    if (game.scene != script[index].scene || game.row != script[index].row)
+        fprintf(stderr, "script[%u]: got scene=%u row=%u want scene=%u row=%u\n",
+                index, game.scene, game.row, script[index].scene, script[index].row);
     assert(game.scene == script[index].scene && game.row == script[index].row);
     assert(game.redraw == script[index].redraw);
 }

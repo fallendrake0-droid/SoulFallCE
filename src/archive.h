@@ -1,0 +1,30 @@
+#ifndef ARCHIVE_H
+#define ARCHIVE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* The ending archive lives in its own two AppVars (SFCETA/SFCETB) and is
+   completely independent of the twelve-byte player checkpoint. Nothing
+   here is stored inside Player or the save format. */
+enum ArchiveStatus {
+    ARCHIVE_MISSING,   /* Both copies absent: a genuinely empty archive. */
+    ARCHIVE_READY,     /* Both copies valid. */
+    ARCHIVE_RECOVERED, /* One valid copy; the other is damaged or absent. */
+    ARCHIVE_DAMAGED,   /* Records exist but none is usable. Fail closed. */
+    ARCHIVE_IO_ERROR   /* Uncertain I/O or an unsafe copy ordering. */
+};
+
+/* Read both copies once (title entry). Fills *ending_mask with the bits
+   known to be unlocked:0 when nothing trustworthy is readable, or the
+   union of both valid records when their ordering is ambiguous (unlock
+   bits only ever grow, so the union is still truthful). */
+uint8_t archive_load(uint8_t *ending_mask);
+
+/* Persist one ending (0..3). Idempotent when already unlocked; on any
+   failure *ending_mask is left untouched and false is returned, so a
+   failed write never marks an ending as archived. On success *ending_mask
+   holds the verified record read back from storage. */
+bool archive_record(uint8_t ending, uint8_t *ending_mask);
+
+#endif

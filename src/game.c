@@ -2,6 +2,7 @@
 #include "game.h"
 #include "art.h"
 #include "save.h"
+#include "archive.h"
 
 Game game;
 
@@ -22,6 +23,10 @@ void title_screen(void) {
     screen(TITLE);
     game.save_state = save_load(NULL);
     game.row = game.save_state >= READY;
+    /* The ending archive is independent of the player checkpoint: read
+       it once per title visit, never per frame, and never let it reset
+       the Player, the checkpoint or the save state. */
+    game.archive_status = archive_load(&game.archive_mask);
 }
 
 void game_init(void) {
@@ -37,7 +42,8 @@ static uint8_t last_row(uint8_t scene) {
     static const uint8_t last[EXIT + 1] = {
         [TITLE] = TITLE_ROWS - 1, [OPTIONS] = 2, [TALK] = 1, [PAUSED] = 5,
         [PACK] = ITEMS - 1, [LEAVE] = 1, [COMMAND] = COMMAND_ROWS - 1,
-        [ACT] = 1, [ITEM] = ITEMS - 1, [MERCY] = 1, [FALLEN] = 1
+        [ACT] = 1, [ITEM] = ITEMS - 1, [MERCY] = 1, [FALLEN] = 1,
+        [GALLERY] = 3
     };
     if (scene == PAUSED && game.resume != FIELD) return game.resume == TEST ? 0 : 1;
     if (scene == TALK && (!game.talk.choice || game.talk.shown != game.talk.length)) return 0;
@@ -73,6 +79,7 @@ static void title_step(uint8_t press) {
     case 2: screen(OPTIONS); break;
     case 3: screen(CREDITS); break;
     case TEST_ROW: screen(TEST); break;
+    case GALLERY_ROW: gallery(); break;
     }
 }
 
@@ -116,7 +123,9 @@ static bool valid_scene(uint8_t scene, uint8_t row) {
         }
     }
     if (scene >= COMMAND && scene <= FALLEN) return battle_ready(scene);
-    if (scene == ENDING) return game.ending <= WATCH;
+    if (scene == ENDING)
+        return game.ending <= WATCH && game.end_origin <= END_GALLERY &&
+               (game.end_origin != END_GALLERY || game.gallery_row <= WATCH);
     return true;
 }
 
@@ -142,6 +151,46 @@ static void pause_step(uint8_t press) {
         game.notice = save_write(&game.p) ? "Saved" : "Save failed - check RAM";
         game.redraw = MOTION;
     }
+}
+
+/* Enter the Endings gallery from the title. It needs no save: the
+   archive state decides the opening message, and a stale title notice
+   ("No save yet") must not follow the player in here. */
+void gallery(void) {
+    screen(GALLERY);
+    if (game.archive_status == ARCHIVE_DAMAGED) game.notice = "Archive damaged";
+    else if (game.archive_status == ARCHIVE_IO_ERROR) game.notice = "Archive unavailable";
+    else game.notice = NULL;
+}
+
+/* The Endings gallery is strictly read-only: it never loads a Player,
+   never writes a checkpoint and never starts an encounter. DEL or CLEAR
+   returns to the title with the Endings row selected. */
+void gallery_step(uint8_t press) {
+    if (press & (BACK | CLEAR)) {
+        screen(TITLE);
+        game.row = GALLERY_ROW;
+    } else if (press & OK) {
+        /* A locked row explains itself; a broken archive keeps its
+           own message instead of any per-row claim. Only an unlocked
+           row opens the read-only archived view. */
+        if (game.archive_status == ARCHIVE_DAMAGED) {
+            game.notice = "Archive damaged";
+            game.redraw = MOTION;
+        } else if (game.archive_status == ARCHIVE_IO_ERROR) {
+            game.notice = "Archive unavailable";
+            game.redraw = MOTION;
+        } else if (!(game.archive_mask & (uint8_t)(1u << game.row))) {
+            game.notice = "Not yet discovered";
+            game.redraw = MOTION;
+        } else {
+            game.ending = game.row; /* CHORUS..WATCH by row */
+            game.end_origin = END_GALLERY;
+            game.gallery_row = game.row;
+            game.notice = NULL;
+            screen(ENDING);
+        }
+    } else select_row(press);
 }
 
 bool game_step(const Input *input) {
@@ -210,7 +259,24 @@ bool game_step(const Input *input) {
         }
         break;
     case ENDING:
-        if (press & (OK | BACK | CLEAR)) title_screen();
+        if (press & (OK | BACK | CLEAR)) {
+            if (game.end_origin == END_GALLERY) {
+                /* An archived ending returns to its gallery row. */
+                screen(GALLERY);
+                game.row = game.gallery_row <= WATCH ? game.gallery_row : 0;
+            } else if (press & BACK && !game.end_stored) {
+                /* DEL retries the failed write in place; 2nd and CLEAR
+                   leave without claiming the ending was archived. */
+                game.end_stored = archive_record(game.ending, &game.archive_mask);
+                if (game.end_stored)
+                    game.archive_status = archive_load(&game.archive_mask);
+                game.redraw = MOTION; /* repaints the whole screen */
+            } else title_screen();
+        }
+        break;
+    case GALLERY:
+        /* No pause menu: this scene holds no player state. */
+        gallery_step(press);
         break;
     case COMMAND: case ACT: case ITEM: case MERCY:
     case STRIKE: case RESPONSE: case DODGE: case FALLEN:

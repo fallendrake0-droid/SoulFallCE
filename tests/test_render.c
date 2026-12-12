@@ -6,6 +6,7 @@
 #include "game.h"
 #include "render.h"
 #include "save.h"
+#include "archive.h"
 
 /* Compare the incremental renderer to a cold paint from the same live
    state. Store short sequences only on the host, so reference paints
@@ -18,6 +19,17 @@ static const Input idle;
 
 uint8_t save_load(Player *out) { (void)out; return MISSING; }
 bool save_write(const Player *p) { return p->hp != 0; }
+/* The renderer never touches archive storage: the title and gallery
+   tests seed game.archive_* directly and these only satisfy the link. */
+uint8_t archive_load(uint8_t *ending_mask) {
+    if (ending_mask) *ending_mask = 0;
+    return ARCHIVE_MISSING;
+}
+bool archive_record(uint8_t ending, uint8_t *ending_mask) {
+    (void)ending;
+    (void)ending_mask;
+    return false;
+}
 
 static void start(void) {
     game_init();
@@ -205,6 +217,100 @@ static void menus(void) {
     assert(game.scene == FIELD && game.p.hp == 20);
     compare();
     puts("ok: hidden-page menu rows, toggles, notices, items, HP, charm and pause");
+}
+
+/* Count pixels of one colour inside a half-open box. */
+static unsigned box_count(uint8_t color, int x0, int y0, int x1, int y1) {
+    unsigned n = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x)
+            if (lcd[y * GFX_LCD_WIDTH + x] == color) ++n;
+    return n;
+}
+
+/* Non-background (anything but INK) pixels in a box: sprite presence. */
+static unsigned box_inkless(int x0, int y0, int x1, int y1) {
+    unsigned n = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x)
+            if (lcd[y * GFX_LCD_WIDTH + x] != INK) ++n;
+    return n;
+}
+
+/* Phase 6: the six-row title on the real renderer, the Endings gallery
+   with locked/unlocked rows and notices, and the archived ending view
+   (neutral art, no live statistics) against the live ending. */
+static void gallery_view(void) {
+    start();
+    press(0); /* boot -> title */
+    /* The archive stub always reports empty: seed the fields the
+       renderer actually reads, as the game does after archive_load. */
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = BIT(CHORUS) | BIT(SILENCE);
+    game.redraw = FULL;
+    paint();
+
+    /* The sixth row sits inside the panel: its label is drawn, and the
+       hint line has moved off the old y192 row onto the horizon band
+       at y76 where nothing else is painted. */
+    assert(box_count(IVORY, 199, 195, 290, 203) > 30);     /* row 6 label */
+    assert(box_count(LILAC, 177, 76, 300, 84) > 20);       /* hint at y76 */
+    assert(box_count(FOAM, 8, 224, 312, 232) > 40);        /* footer intact */
+    assert(box_count(LILAC, 171, 192, 305, 200) == 0);     /* old row clear */
+    assert(box_count(PEACH, 171, 192, 305, 200) == 0);
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == GALLERY_ROW);
+    assert(box_count(SUN, 178, 189, 298, 207) > 100);      /* selected row 6 */
+    assert(box_count(GOLD, 177, 207, 299, 209) > 100);     /* its gold bar */
+
+    /* Open the gallery from the Endings row. */
+    press(OK);
+    assert(game.scene == GALLERY);
+    assert(box_count(SUN, 90, 15, 230, 32) > 40);          /* ENDINGS heading */
+    assert(box_count(DENIM, 36, 44, 284, 45) == 248);      /* panel border */
+    assert(box_count(FOAM, 8, 224, 312, 232) > 40);        /* gallery footer */
+    assert(box_count(HAZE, 82, 97, 250, 105) > 20);        /* ECHO locked */
+    assert(box_count(IVORY, 82, 118, 250, 126) > 20);      /* SILENCE unlocked */
+    press(DOWN); /* first cursor change completes the page swap */
+    assert(game.scene == GALLERY && game.row == 1);
+    assert(box_count(SUN, 61, 91, 259, 109) > 2000);       /* selected row 2 */
+
+    /* A locked row explains itself instead of opening. */
+    press(OK);
+    assert(game.scene == GALLERY && game.notice);
+    assert(box_count(PEACH, 60, 161, 260, 169) > 30);      /* notice line */
+
+    /* The archived view: neutral art only, even with a delivered
+       letter, and the archive note extends past the live statistics. */
+    press(UP);   /* row 0, CHORUS (unlocked) */
+    press(OK);
+    assert(game.scene == ENDING && game.end_origin == END_GALLERY);
+    game.p.letter = DELIVERED;
+    game.redraw = FULL;
+    paint();
+    assert(box_inkless(200, 110, 220, 140) == 0);          /* no MOTH */
+    assert(box_inkless(222, 110, 246, 140) > 20);          /* LIGHT sprite */
+    assert(box_count(LILAC, 272, 171, 306, 179) > 10);     /* archive note */
+    assert(box_count(SUN, 230, 151, 268, 159) > 10);       /* Tide Bell */
+
+    /* The live ending keeps the letter art and the voice statistics. */
+    game.end_origin = END_LIVE;
+    game.redraw = FULL;
+    paint();
+    assert(box_inkless(200, 110, 220, 140) > 20);          /* MOTH present */
+    assert(box_count(LILAC, 184, 171, 268, 179) > 30);     /* Voices line */
+    assert(box_count(LILAC, 272, 171, 306, 179) == 0);     /* no note past it */
+
+    /* Back to the gallery row, then out to the Endings row. */
+    game.end_origin = END_GALLERY;
+    game.redraw = FULL;
+    paint();
+    press(BACK);
+    assert(game.scene == GALLERY && game.row == 0);
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    compare();
+    puts("ok: six-row title bounds, gallery locks and notices, archived neutral view, live statistics");
 }
 
 /* Phase 5: the world map on the real renderer. Deterministic nodes,
@@ -464,6 +570,7 @@ int main(void) {
     assets();
     counter();
     menus();
+    gallery_view();
     atlas_view();
     walking();
     faces();

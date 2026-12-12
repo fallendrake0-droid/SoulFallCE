@@ -1,6 +1,7 @@
 #include "game.h"
 #include "art.h"
 #include "battle.h"
+#include "archive.h"
 
 /* Newline separates authored lines. Form feed advances to another page
    without another pointer, an allocation, or a run-time word-wrap pass. */
@@ -164,6 +165,15 @@ void talk_step(uint8_t press) {
         else if (game.p.spared == ALL_KEEPERS) game.ending = CHORUS;
         else if (!game.p.spared) game.ending = SILENCE;
         else game.ending = ECHO;
+        /* Record the ending in the archive before the ending screen
+           exists: no player checkpoint is written here, and a failed
+           write sets no bit in memory, so the screen can honestly offer
+           DEL to retry and 2nd or CLEAR to leave without claiming the
+           ending was archived. */
+        game.end_origin = END_LIVE;
+        game.end_stored = archive_record(game.ending, &game.archive_mask);
+        if (game.end_stored)
+            game.archive_status = archive_load(&game.archive_mask);
         screen(ENDING);
     } else screen(FIELD);
 }

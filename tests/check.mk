@@ -6,7 +6,7 @@ GAME_LOGIC := src/game.c src/world.c src/dialogue.c src/battle.c src/enemies.c s
 check:
 	@mkdir -p build
 	$(HOST_CC) $(HOST_FLAGS) $(GAME_LOGIC) src/engine.c src/input.c src/timing.c src/save.c \
-		tests/test_engine.c tests/test_game.c tests/test_save.c -o build/check
+		src/archive.c tests/test_engine.c tests/test_game.c tests/test_save.c -o build/check
 	./build/check
 	$(HOST_CC) $(HOST_FLAGS) -DSF_VERSION=\"$(file <VERSION)\" $(GAME_LOGIC) \
 		src/render.c src/field.c src/arena.c src/ui.c src/art.c \

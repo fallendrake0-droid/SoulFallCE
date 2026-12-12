@@ -10,10 +10,16 @@
 
 enum Scene {
     BOOT, TITLE, TEST, OPTIONS, CREDITS, FIELD, TALK, PAUSED, PACK, LEAVE, ENDING,
-    COMMAND, ACT, ITEM, MERCY, STRIKE, RESPONSE, DODGE, FALLEN, ATLAS, EXIT
+    COMMAND, ACT, ITEM, MERCY, STRIKE, RESPONSE, DODGE, FALLEN, ATLAS, GALLERY,
+    EXIT
 };
-enum { TEST_ROW = 4, TITLE_ROWS = 5 };
+/* Title menu rows. The Endings row is the archive view and needs no save. */
+enum { TEST_ROW = 4, GALLERY_ROW = 5, TITLE_ROWS = 6 };
 enum Ending { CHORUS, ECHO, SILENCE, WATCH };
+/* Where the current ENDING view came from. A live ending keeps the live
+   Player statistics; an archived one is strictly read-only and renders
+   from the archived neutral presentation instead. */
+enum EndingOrigin { END_LIVE, END_GALLERY };
 enum Dirty { STILL, MOTION, FULL };
 enum Setting { INSTANT = 1, GENTLE = 2 };
 enum { PATCH_W = 16, PATCH_H = 18 };
@@ -37,6 +43,11 @@ typedef struct {
     Player p;
     Dialogue talk;
     uint8_t resume, resume_row, ending, save_state;
+    /* Ending archive, loaded once per title visit and never touched by
+       Player, checkpoints or new games: the verified mask, its status
+       (enum ArchiveStatus), where the current ending came from, whether
+       its write succeeded, and the gallery row to return to. */
+    uint8_t archive_status, archive_mask, end_origin, end_stored, gallery_row;
     const char *notice;
     /* The field is reconstructed on leaving combat. Its sprite backing
        store is never live while any encounter is running (even paused). */
@@ -60,5 +71,7 @@ void game_init(void);
 /* False signals a rejected state, not a user-requested EXIT. */
 bool game_step(const Input *input);
 bool select_row(uint8_t press);
+void gallery(void);
+void gallery_step(uint8_t press);
 
 #endif
