@@ -1,13 +1,16 @@
-#include <stddef.h>
+#include <string.h>
 #include "game.h"
 #include "save.h"
 
 Game game;
 
 void screen(uint8_t scene) {
+    /* Leave the old menu without leaking its cursor or transient text.
+       BOOT is entered only by game_init. Invalid destinations fail closed. */
+    if (scene == BOOT || scene > EXIT) scene = EXIT;
     game.scene = scene;
     game.row = 0;
-    game.redraw = FULL;
+    game.redraw = scene == EXIT ? STILL : FULL;
     game.notice = NULL;
 }
 
@@ -17,9 +20,9 @@ void title_screen(void) {
     game.row = game.save_state >= READY;
 }
 
-void game_init(uint8_t keys) {
-    game.last_keys = keys;
-    title_screen();
+void game_init(void) {
+    memset(&game, 0, sizeof game);
+    game.scene = BOOT;
 }
 
 bool select_row(uint8_t press, uint8_t count) {
@@ -35,8 +38,8 @@ bool select_row(uint8_t press, uint8_t count) {
 }
 
 static void title_step(uint8_t press) {
-    if (press & (CLEAR | BACK)) screen(QUIT);
-    else if (!(press & OK)) select_row(press, 4);
+    if (press & (CLEAR | BACK)) screen(EXIT);
+    else if (!(press & OK)) select_row(press, TITLE_ROWS);
     else switch (game.row) {
     case 0: new_game(); introduction(); break;
     case 1:
@@ -49,10 +52,19 @@ static void title_step(uint8_t press) {
         break;
     case 2: screen(OPTIONS); break;
     case 3: screen(CREDITS); break;
+    case TEST_ROW: screen(TEST); break;
     }
 }
 
+static bool can_pause(uint8_t scene) {
+    return scene == FIELD || scene == TALK || (scene >= COMMAND && scene <= DODGE);
+}
+
 static void pause_step(uint8_t press) {
+    if (!can_pause(game.resume)) {
+        screen(EXIT);
+        return;
+    }
     bool field = game.resume == FIELD;
     if ((press & (BACK | CLEAR)) || (!game.row && (press & OK))) {
         screen(game.resume);
@@ -69,20 +81,26 @@ static void pause_step(uint8_t press) {
     }
 }
 
-void game_step(uint8_t keys) {
-    uint8_t press = keys & ~game.last_keys;
-    game.last_keys = keys;
+void game_step(const Input *input) {
+    uint8_t keys = input->held, press = input->pressed;
     game.redraw = STILL;
     uint8_t scene = game.scene;
-    bool can_pause = scene == FIELD || scene == TALK || (scene >= COMMAND && scene <= DODGE);
-    if (((press & CLEAR) && can_pause) || ((press & BACK) && scene == COMMAND)) {
+    if (((press & CLEAR) && can_pause(scene)) || ((press & BACK) && scene == COMMAND)) {
         game.resume = scene;
         game.resume_row = game.row;
         screen(PAUSED);
         return;
     }
     switch (scene) {
+    case BOOT: title_screen(); break;
     case TITLE: title_step(press); break;
+    case TEST:
+        if (press & CLEAR) screen(EXIT);
+        else if (press & BACK) {
+            screen(TITLE);
+            game.row = TEST_ROW;
+        } else game.redraw = MOTION; /* Live counter and key indicators. */
+        break;
     case OPTIONS:
         if ((press & (BACK | CLEAR)) || (game.row == 2 && (press & OK))) {
             screen(TITLE);
@@ -119,6 +137,11 @@ void game_step(uint8_t keys) {
     case ENDING:
         if (press & (OK | BACK | CLEAR)) title_screen();
         break;
-    default: battle_step(keys, press); break;
+    case COMMAND: case ACT: case ITEM: case MERCY:
+    case STRIKE: case RESPONSE: case DODGE: case FALLEN:
+        battle_step(keys, press);
+        break;
+    case EXIT: break;
+    default: screen(EXIT); break;
     }
 }

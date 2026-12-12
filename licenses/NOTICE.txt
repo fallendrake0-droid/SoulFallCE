@@ -30,7 +30,7 @@ runtime. To replace one, transfer an interface-compatible build under its
 original calculator name. To relink with a modified runtime, install the
 modified v13.0 CEdev, put its bin directory first on PATH, and run
 `make clean && make` in the game source directory (source/ in the ZIP).
-Install the resulting bin/SOULFALL.8xp as described in INSTALL.txt.
+Install the resulting bin/SOULFALLCE.8xp as described in INSTALL.txt.
 Modification of the LGPL components, recombination or relinking with those
 modified components, and reverse engineering to debug such modifications
 are permitted.

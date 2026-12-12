@@ -1,4 +1,4 @@
-"""Build an offline player ZIP from bin/SOULFALL.8xp and unpacked CE libraries."""
+"""Build an offline player ZIP from bin/SOULFALLCE.8xp and unpacked CE libraries."""
 
 import argparse
 from hashlib import sha256
@@ -26,7 +26,7 @@ def main():
     if args.output.suffix != ".zip":
         parser.error("output must be a .zip file")
 
-    files = {"SOULFALL.8xp": program()}
+    files = {"SOULFALLCE.8xp": program()}
     for name, digest in LIBRARIES.items():
         path = args.clibs / name
         if not path.is_file():
@@ -63,7 +63,7 @@ def main():
             info.create_system = 3
             info.external_attr = 0o100644 << 16
             archive.writestr(info, data, compress_type=ZIP_DEFLATED)
-    print(f"{args.output}: {len(files)} files; send only SOULFALL.8xp and the four .8xv files")
+    print(f"{args.output}: {len(files)} files; send only SOULFALLCE.8xp and the four .8xv files")
 
 
 if __name__ == "__main__":

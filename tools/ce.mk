@@ -8,9 +8,11 @@ ifeq ($(wildcard $(CEDEV_TOOLCHAIN)/meta/ld.alm),)
 $(error Expected CEdev v13.0 (fasmg linker) in $(CEDEV_TOOLCHAIN); check PATH)
 endif
 
-# TI program names are limited to eight characters.
+# The host file name is independent of the eight-byte TI variable name.
 VERSION := $(file <VERSION)
 NAME = SOULFALL
+TARGET8XP = SOULFALLCE.8xp
+FPS ?= 30
 DESCRIPTION = "SoulFallCE $(VERSION)"
 COMMENT = SoulFallCE $(VERSION) - The Tide Bell
 ICON = icon.png
@@ -28,7 +30,7 @@ endif
 # Per-unit -Oz is smaller here than LTO. Keep the arithmetic helpers in RAM.
 CFLAGS = -std=c11 -Oz -Wall -Wextra -Wshadow -Wconversion -Wdouble-promotion \
          -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wundef -Werror
-override CFLAGS += -DSF_VERSION=\"$(VERSION)\" -MP -fstack-usage
+override CFLAGS += -DSF_FPS=$(FPS) -DSF_VERSION=\"$(VERSION)\" -MP -fstack-usage
 LTO = NO
 # The optional final bitcode pass has no dependency file.
 LTOFLAGS = $(filter-out -MP,$(CFLAGS))

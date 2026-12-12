@@ -107,7 +107,7 @@ def matches_loader(stub, address, raw_size, packed_size, overlap):
 
 def program(debug=False):
     directory = Path("bin/debug" if debug else "bin")
-    path = directory / "SOULFALL.8xp"
+    path = directory / "SOULFALLCE.8xp"
     data = path.read_bytes()
     image = (directory / "SOULFALL.bin").read_bytes()
 

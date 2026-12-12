@@ -156,7 +156,8 @@ static void beacon(void) {
 }
 
 void draw_title(void) {
-    static const char *const entries[] = {"New Game", "Continue", "Options", "Credits"};
+    static const char *const entries[] = {"New Game", "Continue", "Options", "Credits", "Engine test"};
+    _Static_assert(sizeof entries / sizeof entries[0] == TITLE_ROWS, "Missing title entry");
     if (game.redraw == FULL) {
         night_sky();
         beacon();
@@ -166,10 +167,10 @@ void draw_title(void) {
         footer("Arrows: move    2nd/ENTER: OK    CLEAR: exit");
     }
     rect(171, 89, 134, 116, NIGHT);
-    for (uint8_t i = 0; i < 4; ++i) {
+    for (uint8_t i = 0; i < TITLE_ROWS; ++i) {
         if (i == 1 && game.save_state < READY && game.row != 1)
-            text(199, 125, HAZE, entries[i]);
-        else option(177, 96 + 23 * i, 122, entries[i], game.row == i);
+            text(199, 115, HAZE, entries[i]);
+        else option(177, 89 + 20 * i, 122, entries[i], game.row == i);
     }
     if (game.notice) center(238, 192, PEACH, game.notice);
     else if (game.save_state == DAMAGED) center(238, 192, PEACH, "Save damaged");

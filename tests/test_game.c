@@ -6,18 +6,27 @@
 #include "save.h"
 
 void test_save(void);
+void test_engine(void);
+
+static void step(uint8_t keys) {
+    static Input input;
+    input_update(&input, keys);
+    game_step(&input);
+}
 
 static void tap(uint8_t key) {
-    game_step(key);
-    game_step(0);
+    step(key);
+    step(0);
 }
 
 static void menus(void) {
-    game_init(OK);
-    game_step(OK); /* ENTER used to launch must not start a new game. */
+    game_init();
+    step(ENTER);
+    assert(game.scene == TITLE && game.redraw == FULL);
+    step(ENTER); /* ENTER used to launch must not start a new game. */
     assert(game.scene == TITLE && game.redraw == STILL);
-    game_step(DOWN);
-    for (int i = 0; i < 30; ++i) game_step(DOWN);
+    step(DOWN);
+    for (int i = 0; i < 30; ++i) step(DOWN);
     assert(game.row == 1 && game.redraw == STILL);
     tap(OK);
     assert(game.scene == TITLE && game.notice && game.save_state == MISSING);
@@ -26,6 +35,8 @@ static void menus(void) {
     tap(BACK); tap(DOWN); tap(OK);
     assert(game.scene == CREDITS);
     tap(OK); tap(DOWN);
+    assert(game.scene == TITLE && game.row == TEST_ROW);
+    tap(DOWN);
     assert(game.scene == TITLE && !game.row);
     game.settings = 0;
     tap(OK);
@@ -40,14 +51,14 @@ static void menus(void) {
     assert(game.talk.shown == game.talk.length);
     tap(OK);
     assert(game.scene == TALK && game.talk.page != page);
-    for (int i = 0; i < 100; ++i) game_step(0);
+    for (int i = 0; i < 100; ++i) step(0);
     tap(OK);
     assert(game.scene == FIELD);
-    for (int i = 0; i < 120; ++i) game_step(LEFT);
+    for (int i = 0; i < 120; ++i) step(LEFT);
     assert(game.p.x == 8 && game.p.room == BEACH);
-    for (int i = 0; i < 80; ++i) game_step(UP | LEFT);
+    for (int i = 0; i < 80; ++i) step(UP | LEFT);
     assert(game.p.x == 8 && game.p.y == 54); /* water, plus footprint */
-    game_step(0);
+    step(0);
     tap(CLEAR); tap(UP); tap(OK); tap(BACK);
     assert(game.scene == PAUSED);
     tap(UP); tap(OK); tap(DOWN); tap(OK);
@@ -152,11 +163,11 @@ static void walk_to(int tile) {
     while (n) {
         int d = route[--n];
         for (int t = 0; t < 8; ++t) {
-            game_step(keys[d]);
+            step(keys[d]);
             assert(game.redraw == MOTION && can_stand(game.p.room, game.p.x, game.p.y));
         }
     }
-    game_step(0);
+    step(0);
     assert(nearby() == tile && target_name(tile) && objective());
 }
 
@@ -200,7 +211,7 @@ static void dodge(void) {
     int hp = game.p.hp, remaining = 180;
     while (game.scene == DODGE) {
         assert(--remaining > 0);
-        game_step(dodge_key(s));
+        step(dodge_key(s));
         assert(s->count <= SHOT_LIMIT && s->x >= 4 && s->y >= 4);
         assert(s->x <= ARENA_W - 5 && s->y <= ARENA_H - 5);
         if (s->count > high_water) high_water = s->count;
@@ -213,7 +224,7 @@ static void dodge(void) {
             abort();
         }
     }
-    game_step(0);
+    step(0);
     assert(!s->count && game.scene == COMMAND);
 }
 
@@ -250,29 +261,29 @@ static void battle_cases(void) {
     Soul *s = &game.battle.soul;
     s->shots[0] = s->shots[1] = (Shot){s->x, s->y, 0, 0};
     s->count = 2;
-    game_step(0);
+    step(0);
     assert(game.p.hp == 17 && s->guard == 30);
     tap(CLEAR);
     int t = s->tick;
-    for (int i = 0; i < 45; ++i) game_step(0);
+    for (int i = 0; i < 45; ++i) step(0);
     assert(game.scene == PAUSED && t == s->tick);
     tap(BACK);
     assert(game.scene == DODGE && s->tick == t + 1 && game.p.hp == 17);
-    while (game.scene == DODGE) game_step(0);
+    while (game.scene == DODGE) step(0);
     assert(game.scene == COMMAND && game.p.hp > 0);
     game.p.hp = 1;
     tap(RIGHT); tap(OK); tap(OK); /* use a bun */
     assert(game.scene == RESPONSE && game.p.hp == 10 && game.p.stock[BUN] == 1);
     tap(OK);
-    while (game.scene == DODGE) game_step(0);
+    while (game.scene == DODGE) step(0);
     if (game.scene != FALLEN) {
         game.p.hp = 1;
         tap(LEFT); tap(LEFT); tap(OK);
         assert(game.scene == STRIKE);
-        for (int i = 0; i < 50; ++i) game_step(0);
+        for (int i = 0; i < 50; ++i) step(0);
         assert(game.scene == RESPONSE && game.battle.hp == enemies[CLACK].hp);
         tap(OK);
-        while (game.scene == DODGE) game_step(0);
+        while (game.scene == DODGE) step(0);
     }
     assert(game.scene == FALLEN);
     tap(OK);
@@ -308,11 +319,11 @@ static void equipment(void) {
     Soul *s = &game.battle.soul;
     s->shots[0] = (Shot){s->x, s->y, 0, 0};
     s->count = 1;
-    game_step(0);
+    step(0);
     assert(game.p.hp == 15 && s->guard == 45);
-    for (int i = 0; i < 44; ++i) game_step(0);
+    for (int i = 0; i < 44; ++i) step(0);
     assert(game.p.hp == 15 && s->guard == 1);
-    game_step(0);
+    step(0);
     assert(game.p.hp == 14 && s->guard == 45);
     game.settings = INSTANT;
     switch_charm();
@@ -322,7 +333,7 @@ static void equipment(void) {
     game.battle.trust = enemies[VESPER].steps;
     tap(RIGHT); tap(OK);
     assert(game.scene == STRIKE);
-    while (game.battle.cursor < 72) game_step(0);
+    while (game.battle.cursor < 72) step(0);
     tap(CLEAR);
     assert(game.scene == PAUSED && game.battle.cursor == 72);
     tap(CLEAR); tap(OK);
@@ -350,7 +361,7 @@ static void settle(uint8_t id, bool spare) {
             int before = game.battle.hp;
             tap(OK);
             assert(game.scene == STRIKE);
-            while (game.battle.cursor < 80) game_step(0);
+            while (game.battle.cursor < 80) step(0);
             tap(OK);
             assert(game.scene == RESPONSE && game.battle.damage > 0 && game.battle.hp < before);
             tap(OK);
@@ -368,7 +379,7 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
     if (game.row) tap(UP);
     tap(OK); tap(OK); tap(OK);
     assert(game.scene == FIELD && !game.p.cleared && game.p.hp == 20);
-    for (int i = 0; i < 4; ++i) game_step(UP);
+    for (int i = 0; i < 4; ++i) step(UP);
     visit(BOARD); visit(PIP);
     assert(game.talk.choice == LETTER);
     if (!post) tap(RIGHT);
@@ -419,6 +430,7 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
 
 int main(void) {
     test_save();
+    test_engine();
     menus();
     text_limits();
     geometry();
@@ -430,6 +442,6 @@ int main(void) {
     play(BIT(NIB), false, false, ECHO);
     play(BIT(GALE) | BIT(CLACK), true, true, WATCH);
     tap(CLEAR);
-    assert(game.scene == QUIT);
+    assert(game.scene == EXIT);
     puts("ok: four complete routes, all encounters and endings, checkpoint/continue, restart");
 }

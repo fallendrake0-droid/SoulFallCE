@@ -1,15 +1,25 @@
 #include "ui.h"
 #include "render.h"
 
-void render_init(void) {
-    art_init();
-}
+_Static_assert(GFX_LCD_WIDTH == 320 && GFX_LCD_HEIGHT == 240, "Unexpected LCD size");
 
 /* Each LCD page has its own pen. Append only what that page has not seen.
    A full drawing resets both pens, including on resume from pause. */
 typedef struct { int x; uint8_t y, shown; } Pen;
 static Pen pens[2];
 static uint8_t page, previous_scene;
+
+void render_init(void) {
+    gfx_Begin();
+    gfx_SetDrawBuffer();
+    art_init();
+    page = 0;
+    previous_scene = BOOT;
+}
+
+void render_shutdown(void) {
+    gfx_End();
+}
 
 void type_text(int x, uint8_t y) {
     Pen *p = &pens[page];
@@ -65,7 +75,55 @@ static void draw_dialogue(uint8_t y) {
     }
 }
 
-void render(void) {
+/* The test panel stays on both pages. After entry just copy the counter
+   and any changed keys from the drawing buffer to the screen. */
+static void draw_test(const Input *input, const Timing *timer, bool full) {
+    static const uint8_t masks[] = {LEFT, UP, DOWN, RIGHT, SECOND, ENTER};
+    static const char *const names[] = {"LEFT", "UP", "DOWN", "RIGHT", "2nd", "ENTER"};
+    if (full) {
+        night_sky();
+        center(160, 14, FOAM, "SOULFALLCE");
+        heading(32, "ENGINE TEST");
+        rect(22, 61, 276, 86, INK);
+        frame(24, 63, 272, 82, GOLD);
+        center(160, 77, MINT, "Engine status: Running");
+        rect(44, 94, 232, 1, DENIM);
+        text(48, 104, IVORY, "State: TEST");
+        text(176, 104, IVORY, "Target: ");
+        gfx_PrintUInt(timer->fps, 1);
+        gfx_PrintString(" Hz");
+        text(48, 124, LILAC, "Frame:");
+#ifdef DEBUG
+        text(176, 124, LILAC, "Ticks:");
+#endif
+        center(160, 160, IVORY, "Hold keys to light them up");
+        footer("DEL: title       CLEAR: exit");
+    }
+    rect(97, 124, 64, 8, INK);
+    gfx_SetTextFGColor(SUN);
+    gfx_SetTextXY(97, 124);
+    gfx_PrintUInt(timer->frames, 1);
+#ifdef DEBUG
+    rect(225, 124, 48, 8, INK);
+    gfx_SetTextXY(225, 124);
+    if (timer->delta <= UINT16_MAX) gfx_PrintUInt((unsigned)timer->delta, 1);
+    else gfx_PrintString(">65535");
+    if (!full) gfx_BlitRectangle(gfx_buffer, 225, 124, 48, 8);
+#endif
+    if (!full) gfx_BlitRectangle(gfx_buffer, 97, 124, 64, 8);
+    uint8_t changed = input->pressed | input->released;
+    if (!full && !changed) return;
+    for (uint8_t i = 0; i < sizeof masks; ++i) {
+        if (!full && !(changed & masks[i])) continue;
+        int x = 24 + 46 * i;
+        bool on = input->held & masks[i];
+        rect(x, 179, 42, 22, on ? MINT : BLUE);
+        center(x + 21, 186, on ? INK : FOAM, names[i]);
+    }
+    if (!full) gfx_BlitRectangle(gfx_buffer, 24, 179, 272, 22);
+}
+
+void render(const Input *input, const Timing *timer) {
     bool full = game.redraw == FULL;
     bool panel = full && previous_scene >= COMMAND && previous_scene <= MERCY &&
                  game.scene >= COMMAND && game.scene <= STRIKE;
@@ -75,6 +133,10 @@ void render(void) {
     uint8_t box_y = game.p.y < 80 ? 217 - BOX_H : 23;
     switch (game.scene) {
     case TITLE: draw_title(); break;
+    case TEST:
+        draw_test(input, timer, full);
+        if (!full) return;
+        break;
     case OPTIONS: draw_settings(); break;
     case CREDITS: draw_credits(); break;
     case FIELD: draw_field(full); break;
@@ -84,7 +146,11 @@ void render(void) {
         break;
     case PAUSED: case LEAVE: case PACK: draw_pause(); break;
     case ENDING: draw_ending(); break;
-    default: draw_battle(panel); break;
+    case COMMAND: case ACT: case ITEM: case MERCY:
+    case STRIKE: case RESPONSE: case DODGE: case FALLEN:
+        draw_battle(panel);
+        break;
+    default: return; /* BOOT, EXIT and invalid scenes have no pixels. */
     }
     gfx_SwapDraw();
     page ^= 1;

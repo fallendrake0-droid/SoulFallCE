@@ -1,4 +1,4 @@
-SoulFallCE: The Tide Bell                                  Version 1.1
+SoulFallCE: The Tide Bell                                  Version 2.1
 An original adventure for the colour TI-84 Plus CE (320 x 240, eZ80)
 
 Target: TI-OS 5.3.6.0022. No OS change, shell, Python app or computer-side
@@ -19,7 +19,7 @@ INSTALL
    keypadc.8xv     KEYPADC
    fileioc.8xv     FILEIOC
 
-3. Send SOULFALL.8xp to RAM. Do not send the ZIP, source, or text files.
+3. Send SOULFALLCE.8xp to RAM. Do not send the ZIP, source, or text files.
    Windows/macOS: TI Connect CE > Calculator Explorer > Send.
    Chromebook: use TI Connect CE for ChromeOS if available; send the four
    files individually, not clibs.8xg. If USB is blocked, use another host.
@@ -52,7 +52,7 @@ OPTIONAL: REBUILD FROM SOURCE
 Use x86-64 Debian Linux, GNU Make, Python 3 and CEdev v13.0 from
 https://github.com/CE-Programming/toolchain/releases/tag/v13.0
 Add CEdev/bin to PATH. In source/ run make clean && make, then use
-bin/SOULFALL.8xp. Run make check with GCC for host logic tests.
+bin/SOULFALLCE.8xp. Run make check with GCC for host logic tests.
 
 The game was exercised in an eZ80 emulator core with simulated OS calls,
 not on physical hardware or a TI-OS ROM. See licenses/NOTICE.txt for the
