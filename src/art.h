@@ -15,7 +15,11 @@ enum Color {
 
 enum Art {
     HERO, LIGHT, STONE, FIR, GEM, HOME, LAMP, SIGN, MOTH, MAIL, WELL, BOX,
-    CHIME, CRAB, DEER, SQUID, HERON, DRAGON, ART_COUNT
+    CHIME, CRAB, DEER, SQUID, HERON, DRAGON,
+    /* Phase 4: south idle stays the original HERO frame and WALK_S is
+       its stride frame. The side and back pairs keep the hood, scarf
+       and lantern of the original sprite. */
+    WALK_S, HERO_N, WALK_N, HERO_W, WALK_W, HERO_E, WALK_E, ART_COUNT
 };
 void art_init(void);
 void sprite(uint8_t id, int x, uint8_t y, uint8_t scale);

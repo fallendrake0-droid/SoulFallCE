@@ -1,8 +1,10 @@
-# SoulFallCE 3.2 — Advanced graphics renderer, scene optimisation and pixel-perfect performance
+# SoulFallCE 4.2 — Advanced graphics renderer, scene optimisation, directional player rendering and pixel-perfect performance
 
 **Target:** TI-84 Plus CE, eZ80, TI-OS 5.3.6.0022, 320×240 colour LCD and physical keypad. [Build and test](BUILD.md) · [Engine and runtime](ENGINE.md) · [Install](INSTALL.txt) · [README](../README.md)
 
 **Result:** a **23,110-byte release** (3.1: 21,312 bytes) that redraws a full room in **19.864 ms mean instead of 65.713 ms** in the simulated 48 MHz CEmu core — a 70% reduction — while every sampled frame's live state and visible pixels still match 3.1 exactly, except the deliberately retagged version text (196 pixels). No physical device and no TI-OS ROM were available: all native numbers below are simulated-OS measurements, not hardware timing guarantees.
+
+**Phase 4 (4.2)** added the directional hero: seven new16×16 frames, a walk cycle driven by movement only, and facing that turns toward movement and interaction targets. The renderer itself is unchanged; the new work costs about **0.025 ms** of extra render time per warm field frame (stride frames draw roughly7% more opaque pixels) and holds the 30 Hz step at 33.333 ms mean. Full rules, sprite list and measurements are in the [movement report](MOVEMENT.md).
 
 ## Scope and method
 
@@ -79,7 +81,7 @@ Release text 27,265 B, rodata 13,709 B (3.1: 25,898 / 12,578); debug text 27,840
 - **16,667 frames vs 3.1:** live state and pixels exact; only the version text differs (196 pixels, title and credits).
 - **Autotester:** 19 CRC captures, 27 checks, relaunch, the legacy (8,80) save byte-identical to 3.1, MODE ghost, stall detection, counter wrap (0/256 failures) and 36/36 injected state faults — across release, debug and v13 release.
 - **Gameplay:** identical controls, pause semantics, dialogue, encounters, saves and 20–30 Hz pacing. Engine test at 30 Hz: render 1.376/3.286 ms, step 33.333/33.365 ms.
-- **Host:** `make test` 21 groups green under ASan/UBSan; `python3 tools/verify.py` checks both images against the sources and the v13 ZX0 stub.
+- **Host:** `make test` 23 groups green under ASan/UBSan (the original 21 plus the Phase 4 `movement()` and `faces()` groups); `python3 tools/verify.py` checks both images against the sources and the v13 ZX0 stub.
 
 ## Limits
 
@@ -87,19 +89,29 @@ Release text 27,265 B, rodata 13,709 B (3.1: 25,898 / 12,578); debug text 27,840
 - The release grew 1,798 bytes over 3.1 (21,312 → 23,110); the debug image grew 2,776 bytes. LTO, `-Os`, `-O2` and GC-sections were measured and rejected or left unproven as above.
 - The GitHub repository description edit was rejected with HTTP 403 (`Resource not accessible by integration`): the integration lacks **Administration: write**. The required text is the README's first paragraph; see [AUDIT.md](AUDIT.md).
 
+## Phase 4: directional player rendering
+
+The field renderer gained a frame index, not a new engine:
+
+- **Seven new plain sprites** (`HERO_W`, `WALK_W`, `HERO_N`, `WALK_N`, `HERO_E`, `WALK_E`, `WALK_S`) were appended to the existing `art.c` table after `DRAGON`, outside the `LIGHT..LAMP` RLET branch, with FNV-1a hashes pinned in `tests/test_render.c` (25 sprites total). The original `HERO` south frame is byte-identical to 3.2.
+- `draw_field()` selects `hero[facing][(walk >> 2) & 1]` — four directions × two frames at **7.5 Hz** (one frame per four movement steps) — through an eight-byte `static const` table. The parity bob was removed.
+- **Pixel evidence:** across nine route replays the only non-version pixel differences lie inside the player's 22×24 patch box (7,818–218,045 pixels per route, zero on bruise/retry where the player never moves); the version text differs by 217 pixels (title) / 460 pixels (suite). Every other pixel matches 3.2 exactly.
+- **Cost:** warm field render mean 0.293 → 0.318 ms (simulated CEmu); step timing unchanged at 33.333 ms mean; cold full rooms unchanged within noise (19.1–19.8 ms).
+- **Tests:** `faces()` draws all 4 × 8 frames with the real field renderer and compares opaque pixels against the authored art; `movement()` proves the pacing rules. Host totals: 23 groups, 2,225 cold paints.
+
 ## Screenshots
 
 All images are 320×240 in the game's original palette.
 
 | Image | Shows |
 | --- | --- |
-| [title](images/title.png) | Boot title with the `SoulFallCE 3.2` tag |
-| [options](images/options.png) | Settings page (new 3.2 capture) |
-| [credits](images/credits.png) | Credits page (new 3.2 capture) |
-| [field](images/field.png) | Full room redraw, Crown room |
+| [title](images/title.png) | Boot title with the `SoulFallCE 4.2` tag |
+| [options](images/options.png) | Settings page (4.2 capture, unchanged layout) |
+| [credits](images/credits.png) | Credits page (4.2 capture, `4.2` tag row) |
+| [field](images/field.png) | Wreck Beach with the new south-idle hero sprite |
 | [pip](images/pip.png) | Dialogue full redraw over an intact room |
-| [bellwood](images/bellwood.png) | Room full redraw (byte-identical to 3.1) |
-| [lamplow](images/lamplow.png) | Room full redraw (byte-identical to 3.1) |
+| [bellwood](images/bellwood.png) | Room redraw (4.2 capture: new hero frames) |
+| [lamplow](images/lamplow.png) | Room redraw (4.2 capture: new hero frames) |
 | [clack](images/clack.png) | Strike bar, 0.804 ms mean redraw |
 | [dodge](images/dodge.png) | Boss dodge field |
 | [engine-test](images/engine-test.png) | Engine test, running |

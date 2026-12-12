@@ -13,6 +13,9 @@ void screen(uint8_t scene) {
     game.row = 0;
     game.redraw = scene == EXIT ? STILL : FULL;
     game.notice = NULL;
+    /* Every scene change ends the walk cycle, so re-entering the field
+       always starts the animation from its idle pose. */
+    game.walk = 0;
 }
 
 void title_screen(void) {
@@ -56,8 +59,11 @@ static void title_step(uint8_t press) {
     case 0: new_game(); introduction(); break;
     case 1:
         game.save_state = save_load(&game.p);
-        if (game.save_state >= READY) screen(FIELD);
-        else {
+        if (game.save_state >= READY) {
+            /* A loaded game has no facing history: start south, idle. */
+            game.facing = SOUTH;
+            screen(FIELD);
+        } else {
             game.notice = game.save_state == DAMAGED ? "Save damaged" : "No save yet";
             game.redraw = MOTION;
         }

@@ -29,6 +29,11 @@ typedef struct {
 
 typedef struct {
     uint8_t scene, row, redraw, settings;
+    /* Transient presentation of the player: facing (an enum Direction)
+       and the walk-cycle counter. Both live outside Player so the save
+       format keeps its exact 12 bytes; they are never persisted and any
+       load starts facing south with the animation idle. */
+    uint8_t facing, walk;
     Player p;
     Dialogue talk;
     uint8_t resume, resume_row, ending, save_state;

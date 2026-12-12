@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "game.h"
 #include "world.h"
 
@@ -114,33 +115,46 @@ bool locked(uint8_t dir) {
                             (game.p.room == STAIR && !(done & BIT(GALE)))));
 }
 
-static void cross(uint8_t dir) {
+/* Returns false when the doorway is sealed or locked, so callers can use
+   the result instead of guessing from the redraw flag. */
+static bool cross(uint8_t dir) {
     Player *p = &game.p;
     uint8_t next = rooms[p->room].exit[dir];
-    if (next == SEALED || locked(dir)) return;
-    /* The paired, two-tile openings line up exactly. Keep the other axis. */
+    if (next == SEALED || locked(dir)) return false;
+    /* The paired, two-tile openings line up exactly. Keep the other axis.
+       Facing is never changed here: the caller has already faced travel. */
     p->room = next;
     if (dir <= EAST) p->x = dir == WEST ? 248 : 8;
     else p->y = dir == NORTH ? 152 : 8;
     screen(FIELD);
+    return true;
 }
 
-uint8_t nearby(void) {
+/* The nearest stamp the player may interact with, or NULL. Ties keep the
+   first entry in map order, exactly as nearby() always has. */
+static const Stamp *nearest(void) {
     const Player *p = &game.p;
     const Room *r = &rooms[p->room];
     int best = 32;
-    uint8_t kind = EMPTY;
+    const Stamp *found = NULL;
     for (const Stamp *s = r->map; s->kind; ++s) {
         if (s->kind < BOARD) continue;
         int dx = p->x - TILE_X(s) - 8, dy = p->y - TILE_Y(s) - 8;
         if (dx < 0) dx = -dx;
         if (dy < 0) dy = -dy;
         if (dx <= 23 && dy <= 23 && dx + dy < best) {
-            kind = s->kind;
+            found = s;
             best = dx + dy;
         }
     }
-    if (kind) return kind;
+    return found;
+}
+
+uint8_t nearby(void) {
+    const Player *p = &game.p;
+    const Room *r = &rooms[p->room];
+    const Stamp *s = nearest();
+    if (s) return s->kind;
     if (p->y >= 69 && p->y <= 91) {
         if (p->x <= 15 && r->exit[WEST] != SEALED) return EXIT_W;
         if (p->x >= 241 && r->exit[EAST] != SEALED) return EXIT_E;
@@ -181,37 +195,121 @@ const char *objective(void) {
     }
 }
 
+/* Face the given enum Direction. Facing is presentation only: it is never
+   saved and never moves the player. */
+static void face(uint8_t dir) {
+    game.facing = dir;
+}
+
+/* Turn toward the centre of an interaction target. The horizontal axis
+   wins ties so a target straight up or down still reads as such. */
+static void face_stamp(const Stamp *s) {
+    if (!s) return;
+    int dx = TILE_X(s) + 8 - game.p.x, dy = TILE_Y(s) + 8 - game.p.y;
+    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    if (!ax && !ay) return;
+    if (ax >= ay && ax) face(dx < 0 ? WEST : EAST);
+    else face(dy < 0 ? NORTH : SOUTH);
+}
+
+/* Alternates which axis moves during a diagonal step. Reset whenever the
+   player is not pressing both axes, so a straight line always starts on
+   the horizontal axis. */
+static uint8_t stride;
+
 void world_step(uint8_t keys, uint8_t press) {
     Player *p = &game.p;
     if (press & OK) {
         uint8_t tile = nearby();
-        if (tile >= EXIT_W && !locked(tile - EXIT_W)) cross(tile - EXIT_W);
-        else interact(tile);
+        if (tile >= EXIT_W) {
+            /* Face the doorway; a locked gate still opens its prompt. */
+            face((uint8_t)(tile - EXIT_W));
+            if (locked(tile - EXIT_W)) interact(tile);
+            else cross((uint8_t)(tile - EXIT_W));
+        } else {
+            /* Face whatever the player is about to read or talk to. */
+            face_stamp(nearest());
+            interact(tile);
+        }
         return;
     }
-    if (!(keys & (LEFT | RIGHT | UP | DOWN))) return;
+    if (!(keys & (LEFT | RIGHT | UP | DOWN))) {
+        game.walk = 0;
+        stride = 0;
+        return;
+    }
     int x = p->x + (keys & RIGHT ? 2 : 0) - (keys & LEFT ? 2 : 0);
     int y = p->y + (keys & DOWN ? 2 : 0) - (keys & UP ? 2 : 0);
+    int dx = x - p->x, dy = y - p->y;
+    if (dx || dy) {
+        /* Face the movement: a direction newly pressed this step wins.
+           Otherwise a steady hold keeps its facing axis while that axis
+           still moves - so holding a diagonal does not flicker - and a
+           pure single-axis move re-faces when the facing axis stops
+           contributing. Opposing keys cancel their own component. */
+        int tx = (press & RIGHT ? 2 : 0) - (press & LEFT ? 2 : 0);
+        int ty = (press & DOWN ? 2 : 0) - (press & UP ? 2 : 0);
+        bool horiz = game.facing == WEST || game.facing == EAST;
+        if (tx && dx) face((uint8_t)(dx < 0 ? WEST : EAST));
+        else if (ty && dy) face((uint8_t)(dy < 0 ? NORTH : SOUTH));
+        else if (dx && !dy && !horiz) face((uint8_t)(dx < 0 ? WEST : EAST));
+        else if (dy && !dx && horiz) face((uint8_t)(dy < 0 ? NORTH : SOUTH));
+    }
+    /* Doorways: an explicit result, never the redraw flag. */
     if ((x < 8 || x > 248) && p->y >= 69 && p->y <= 91) {
-        cross(x < 8 ? WEST : EAST);
-        if (game.redraw) return;
+        if (cross(x < 8 ? WEST : EAST)) return;
     }
     if ((y < 8 || y > 152) && p->x >= 117 && p->x <= 139) {
-        cross(y < 8 ? NORTH : SOUTH);
-        if (game.redraw) return;
+        if (cross(y < 8 ? NORTH : SOUTH)) return;
     }
-    /* Resolve one axis at a time so the player slides along walls. */
-    if (x != p->x && can_stand(p->room, x, p->y)) {
-        p->x = (uint8_t)x;
+    /* Resolve one axis at a time so the player slides along walls. A
+       diagonal step moves a single axis: two pixels, the same length as
+       a cardinal step, alternating between the axes, with the other axis
+       taking over when the first is blocked so sliding keeps full speed. */
+    bool moved = false;
+    if (dx && dy) {
+        if (stride) {
+            stride = 0;
+            if (can_stand(p->room, p->x, p->y + dy)) {
+                p->y = (uint8_t)(p->y + dy);
+                moved = true;
+            } else if (can_stand(p->room, p->x + dx, p->y)) {
+                p->x = (uint8_t)(p->x + dx);
+                moved = true;
+            }
+        } else {
+            stride = 1;
+            if (can_stand(p->room, p->x + dx, p->y)) {
+                p->x = (uint8_t)(p->x + dx);
+                moved = true;
+            } else if (can_stand(p->room, p->x, p->y + dy)) {
+                p->y = (uint8_t)(p->y + dy);
+                moved = true;
+            }
+        }
+    } else {
+        stride = 0;
+        if (dx && can_stand(p->room, p->x + dx, p->y)) {
+            p->x = (uint8_t)(p->x + dx);
+            moved = true;
+        }
+        if (dy && can_stand(p->room, p->x, p->y + dy)) {
+            p->y = (uint8_t)(p->y + dy);
+            moved = true;
+        }
+    }
+    /* The walk cycle advances only with real movement; standing against
+       a wall or releasing every key returns to the idle pose. */
+    if (moved) {
         game.redraw = MOTION;
-    }
-    if (y != p->y && can_stand(p->room, p->x, y)) {
-        p->y = (uint8_t)y;
-        game.redraw = MOTION;
-    }
+        ++game.walk;
+    } else game.walk = 0;
 }
 
 void new_game(void) {
     game.p = (Player){ .room = BEACH, .x = 40, .y = 80, .hp = 20, .stock = {2, 1} };
+    game.facing = SOUTH;
+    game.walk = 0;
+    stride = 0;
     screen(FIELD);
 }

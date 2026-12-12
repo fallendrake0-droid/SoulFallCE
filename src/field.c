@@ -201,7 +201,15 @@ bool draw_field(bool full) {
         gfx_GetSprite(underfoot, x, y);
     }
     rect(x + 2, y + 15, 12, 3, INK);
-    sprite(HERO, x, y + (((old_x + old_y) >> 3) & 1), 1);
+    /* Four-direction hero. South idle is the original sprite; the walk
+       frame advances every four movement steps (7.5 Hz at the 30 Hz step
+       rate) and only while the player is actually moving, so releasing
+       the keys returns to the idle pose of the held direction. */
+    static const uint8_t hero[4][2] = {
+        [WEST] = {HERO_W, WALK_W}, [EAST] = {HERO_E, WALK_E},
+        [NORTH] = {HERO_N, WALK_N}, [SOUTH] = {HERO, WALK_S},
+    };
+    sprite(hero[game.facing & 3][(game.walk >> 2) & 1], x, y, 1);
     return changed;
 }
 

@@ -182,6 +182,136 @@ static void door(uint8_t tile, uint8_t destination) {
     walk_to(tile);
     tap(keys[tile - EXIT_W]);
     assert(game.p.room == destination && can_stand(destination, game.p.x, game.p.y));
+    /* The player faces the direction of travel across the doorway. */
+    assert(game.facing == tile - EXIT_W && !game.walk);
+}
+
+/* Phase 4: facing, the walk cycle, diagonal pacing, wall sliding, the
+   explicit doorway result and transient facing on load. */
+static void movement(void) {
+    game_init();
+    new_game();
+    assert(game.scene == FIELD && game.facing == SOUTH && !game.walk);
+    /* Cardinal steps are two pixels and set the facing; idling keeps the
+       facing and stops the walk cycle. */
+    step(RIGHT);
+    assert(game.p.x == 42 && game.p.y == 80 && game.facing == EAST && game.walk == 1);
+    step(0);
+    assert(game.p.x == 42 && game.facing == EAST && !game.walk);
+    step(UP);
+    assert(game.p.y == 78 && game.facing == NORTH && game.walk == 1);
+    step(LEFT);
+    assert(game.p.x == 40 && game.facing == WEST);
+    step(DOWN);
+    assert(game.p.y == 80 && game.facing == SOUTH && game.walk == 3);
+    /* Opposing keys cancel their own axis and never move the player. */
+    step(LEFT | RIGHT);
+    assert(game.p.x == 40 && game.p.y == 80 && game.facing == SOUTH && !game.walk);
+    step(LEFT | RIGHT | UP);
+    assert(game.p.x == 40 && game.p.y == 78 && game.facing == NORTH && game.walk == 1);
+    step(UP | DOWN | RIGHT);
+    assert(game.p.x == 42 && game.p.y == 78 && game.facing == EAST && game.walk == 2);
+    step(RIGHT);                  /* release the vertical keys again */
+    assert(game.p.x == 44 && game.p.y == 78 && game.facing == EAST && game.walk == 3);
+    /* A direction newly pressed this step wins over the held one; a
+       steady diagonal then keeps that facing without flickering. */
+    step(RIGHT | DOWN);           /* press DOWN: face south, move east */
+    assert(game.facing == SOUTH && game.p.x == 46 && game.p.y == 78);
+    step(RIGHT | DOWN);           /* no new key: keep facing, move south */
+    assert(game.facing == SOUTH && game.p.x == 46 && game.p.y == 80);
+    step(RIGHT);                  /* vertical axis stops: face east again */
+    assert(game.facing == EAST && game.p.x == 48 && game.p.y == 80);
+    /* Walk back onto the 16-pixel grid that walk_to() starts from
+       (the same four north steps play() takes out of the spawn). */
+    while ((game.p.x & 15) != 8) step(LEFT);
+    for (int i = 0; i < 4; ++i) step(UP);
+    assert(game.p.x == 40 && game.p.y == 72);
+
+    /* Sixteen diagonal steps move one axis per step, two pixels at a
+       time: eight per axis, the same 32 pixels sixteen cardinal steps
+       would cover, ending back on the tile grid. Follow a direction the
+       footprint checker proves fully open, using the same alternation
+       the movement itself starts with after step(0). */
+    static const int dirs[4][2] = {{2, 2}, {2, -2}, {-2, 2}, {-2, -2}};
+    step(0);
+    int k, px, py;
+    for (k = 0; k < 4; ++k) {
+        px = game.p.x;
+        py = game.p.y;
+        bool open = true;
+        for (int t = 0; t < 16 && open; ++t) {
+            if (!(t & 1)) px += dirs[k][0];
+            else py += dirs[k][1];
+            if (!can_stand(game.p.room, px, py)) open = false;
+        }
+        if (open) break;
+    }
+    assert(k < 4);
+    uint8_t dkey = (uint8_t)((dirs[k][0] > 0 ? RIGHT : LEFT) | (dirs[k][1] > 0 ? DOWN : UP));
+    int sx = game.p.x, sy = game.p.y;
+    for (int t = 0; t < 16; ++t) step(dkey);
+    assert(game.p.x == px && game.p.y == py);
+    assert(abs(game.p.x - sx) + abs(game.p.y - sy) == 32);
+    assert(game.walk == 16);
+    assert(game.facing == (dirs[k][0] > 0 ? EAST : WEST));
+    assert((game.p.x & 15) == 8 && (game.p.y & 15) == 8);
+
+    /* The west shore: walk_to() positions on the grid, then press into
+       the sealed west edge. No motion, no animation, facing the attempt. */
+    walk_to(EXIT_E);
+    int ey = game.p.y;
+    for (int i = 0; i < 200; ++i) step(LEFT);
+    assert(game.p.x == 8 && game.p.y == ey);
+    for (int i = 0; i < 5; ++i) step(LEFT);
+    assert(game.p.x == 8 && game.facing == WEST && !game.walk);
+    /* Sliding along the wall: with the horizontal axis blocked the
+       vertical one still moves every step, keeping full diagonal speed.
+       Eight steps keep the walk_to() grid alignment for what follows. */
+    step(0);
+    int wy = game.p.y;
+    for (int i = 1; i <= 8; ++i) {
+        step(LEFT | UP);
+        assert(game.p.x == 8 && game.p.y == wy - 2 * i);
+        assert(game.facing == WEST && game.walk == (unsigned)i);
+    }
+    assert((game.p.x & 15) == 8 && (game.p.y & 15) == 8);
+
+    /* Reading a target faces it, and the dialogue it opens ends the
+       walk cycle. */
+    walk_to(PIP);
+    const Stamp *st = rooms[game.p.room].map;
+    while (st->kind != PIP) ++st;
+    int tx = TILE_X(st) + 8 - game.p.x, ty = TILE_Y(st) + 8 - game.p.y;
+    int ax = tx < 0 ? -tx : tx, ay = ty < 0 ? -ty : ty;
+    uint8_t want = (ax >= ay && ax) ? (uint8_t)(tx < 0 ? WEST : EAST)
+                                    : (uint8_t)(ty < 0 ? NORTH : SOUTH);
+    tap(OK);
+    assert(game.scene == TALK && game.facing == want && !game.walk);
+    while (game.scene == TALK) tap(OK);
+    assert(game.scene == FIELD);
+
+    /* Doorways: cross() reports success so travel faces the player into
+       the next room; a locked gate fails without moving anything. */
+    walk_to(EXIT_E);
+    tap(RIGHT);
+    assert(game.p.room == LOCKS && game.p.x == 8 && game.facing == EAST);
+    walk_to(EXIT_E);
+    tap(RIGHT);                    /* east of the locks is shut */
+    assert(game.p.room == LOCKS && game.p.x == 248 && game.facing == EAST &&
+           !game.walk && game.redraw == STILL);
+
+    /* Continue: facing and the walk cycle are transient, never saved. */
+    game.facing = NORTH;
+    game.walk = 9;
+    Player saved = game.p;
+    assert(save_write(&saved));
+    game_init();
+    step(ENTER);
+    /* A present save opens the title on Continue itself. */
+    assert(game.scene == TITLE && game.row == 1);
+    tap(OK);
+    assert(game.scene == FIELD && game.facing == SOUTH && !game.walk);
+    puts("ok: facing rules, walk cycle, diagonal pacing, wall slide, doors and load");
 }
 
 /* A few simple, reproducible arrow holds are enough to clear each pattern.
@@ -434,6 +564,7 @@ int main(void) {
     menus();
     text_limits();
     geometry();
+    movement();
     patterns();
     battle_cases();
     equipment();

@@ -105,7 +105,12 @@ static void assets(void) {
         [LAMP] = 0x641d04f0u, [SIGN] = 0xb76e124fu, [MOTH] = 0x23ab0c86u,
         [MAIL] = 0x5594e2b5u, [WELL] = 0xbb61e6e6u, [BOX] = 0xca5ae3b1u,
         [CHIME] = 0x2c5e51a1u, [CRAB] = 0xbf1420c4u, [DEER] = 0x1b053f5bu,
-        [SQUID] = 0x55c58d7cu, [HERON] = 0x1ce2fea2u, [DRAGON] = 0xa426bd75u
+        [SQUID] = 0x55c58d7cu, [HERON] = 0x1ce2fea2u, [DRAGON] = 0xa426bd75u,
+        /* Phase 4: four-direction hero - south idle is HERO itself. */
+        [WALK_S] = 0x8ed19b09u, [HERO_N] = 0x51bb81e5u,
+        [WALK_N] = 0x894507b5u, [HERO_W] = 0xd768dd36u,
+        [WALK_W] = 0x9fec11f6u, [HERO_E] = 0x21757db2u,
+        [WALK_E] = 0xe06e3b52u
     };
     for (unsigned id = 0; id < ART_COUNT; ++id) {
         unsigned scale = id == LIGHT || id == HOME ? 2 : 1;
@@ -139,7 +144,7 @@ static void assets(void) {
     actor(76 + ARENA_W - 7, 96 + ARENA_H - 7, 7,
           "..LLL.." ".LPPPL." "LPQQQPL" "LPQHQPL" "LPQQQPL" ".LPPPL." "..LLL..");
     compare();
-    puts("ok: original palette, 18 decoded sprites and both arena sprites at the edges");
+    puts("ok: original palette, 25 decoded sprites and both arena sprites at the edges");
 }
 
 static void counter(void) {
@@ -321,11 +326,89 @@ static void combat(void) {
     printf("ok: strike stripes, seven patterns, 24 shots, guard and compaction; %u cold paints matched\n", checked);
 }
 
+/* Phase 4: the field draws the sprite for the current facing and walk
+   frame. Only opaque pixels are compared: the terrain behind the
+   transparent corners is room art, not a fixed colour. */
+static void hero(unsigned x, unsigned y, const char *rows) {
+    for (unsigned dy = 0; dy < 16; ++dy) {
+        for (unsigned dx = 0; dx < 16; ++dx) {
+            char expected = *rows++;
+            if (expected != '.')
+                assert(lcd[(y + dy) * GFX_LCD_WIDTH + x + dx] == expected);
+        }
+    }
+    assert(!*rows);
+}
+
+static void faces(void) {
+    /* [direction][frame]: south idle is the original HERO sprite. */
+    static const char *const frames[4][2] = {
+    { /* W idle */
+".....AAAA......." "...AAIJKKAA....." "..AIIOOOOOOA...." "..AJOLLLLLMA...." ".AJLMAAAAAAMA..."
+        "..AOLABBBMMAAA.." "..ALLABHBMMABA.." "..AMLABIIMMABA.." "...AMMAAAAAAM.A." "AJ.ALKKJJIJOOA.."
+        "AIAAMMLLOLLLOKA." "AHIAMACTATCAMLOA" "AJA.AADTGTDA.AMA" ".A..ACEFTFECA.A." "...AABAAAABA...."
+        "....AA...AA....."
+, /* W walk */
+".....AAAA......." "...AAIJKKAA....." "..AIIOOOOOOA...." "..AJOLLLLLMA...." ".AJLMAAAAAAMA..."
+        "..AOLABBBMMAAA.." "..ALLABHBMMABA.." "..AMLABIIMMABA.." "...AMMAAAAAAM.A." "AJ.ALKKJJIJOOA.."
+        "AIAAMMLLOLLLOKA." "AHIAMACTATCAMLOA" "AJA.AADTGTDA.AMA" ".A..ACEFTFECA.A." ".AABAAAAAAAABA.."
+        "..AA.......AA..."
+      },
+    { /* E idle */
+".......AAAA....." ".....AAKKJIAA..." "....AOOOOOOIIA.." "....AMLLLLLOJA.." "...AMAAAAAAMLJA."
+        "..AAAMMBBBALOA.." "..ABAMMBHBALLA.." "..ABAMMIIBALMA.." ".A.MAAAAAAMMA..." "..AOOJIJJKKLA.JA"
+        ".AKOLLLOLLMMAAIA" "AOLMACTATCAMAIHA" "AMA.ADTGTDAA.AJA" ".A.ACEFTFECA..A." "...AABAAAABA...."
+        "....AA...AA....."
+, /* E walk */
+".......AAAA....." ".....AAKKJIAA..." "....AOOOOOOIIA.." "....AMLLLLLOJA.." "...AMAAAAAAMLJA."
+        "..AAAMMBBBALOA.." "..ABAMMBHBALLA.." "..ABAMMIIBALMA.." ".A.MAAAAAAMMA..." "..AOOJIJJKKLA.JA"
+        ".AKOLLLOLLMMAAIA" "AOLMACTATCAMAIHA" "AMA.ADTGTDAA.AJA" ".A.ACEFTFECA..A." ".AABAAAAAAAABA.."
+        "..AA.......AA..."
+      },
+    { /* N idle */
+"......AAAA......" "....AAIJKKAA...." "...AIIOOOOOOA..." "...AJOLLLLLMA..." "..AJLMAAAAAAMA.."
+        "..AOLAMMMMMAAA.." "..ALLAMMMMMABA.." "..AMLAMMMMMABA.." "...AMMAAAAAAM.A." "..AOOJIJJKKLA.JA"
+        ".AKOLLLOLLMMAAIA" "AOLMACTTTCAMAIHA" "AMA.ADDDDDAA.AJA" ".A.ACEFTFECA..A." "...AABAAAABA...."
+        "....AA...AA....."
+, /* N walk */
+"......AAAA......" "....AAIJKKAA...." "...AIIOOOOOOA..." "...AJOLLLLLMA..." "..AJLMAAAAAAMA.."
+        "..AOLAMMMMMAAA.." "..ALLAMMMMMABA.." "..AMLAMMMMMABA.." "...AMMAAAAAAM.A." "..AOOJIJJKKLA.JA"
+        ".AKOLLLOLLMMAAIA" "AOLMACTTTCAMAIHA" "AMA.ADDDDDAA.AJA" ".A.ACEFTFECA..A." ".AABAAAAAAAABA.."
+        "..AA.......AA..."
+      },
+    { /* S idle */
+"......AAAA......" "....AAIJKKAA...." "...AIIOOOOOOA..." "...AJOLLLLLMA..." "..AJLMAAAAAAMA.."
+        "..AOLABBBBBAAA.." "..ALLABHBBHABA.." "..AMLABIIBIABA.." "...AMMAAAAAAM.A." "..AOOJIJJKKLA.JA"
+        ".AKOLLLOLLMMAAIA" "AOLMACTATCAMAIHA" "AMA.ADTGTDAA.AJA" ".A.ACEFTFECA..A." "...AABAAAABA...."
+        "....AA...AA....."
+, /* S walk */
+"......AAAA......" "....AAIJKKAA...." "...AIIOOOOOOA..." "...AJOLLLLLMA..." "..AJLMAAAAAAMA.."
+        "..AOLABBBBBAAA.." "..ALLABHBBHABA.." "..AMLABIIBIABA.." "...AMMAAAAAAM.A." "..AOOJIJJKKLA.JA"
+        ".AKOLLLOLLMMAAIA" "AOLMACTATCAMAIHA" "AMA.ADTGTDAA.AJA" ".A.ACEFTFECA..A." ".AABAAAAAAAABA.."
+        "..AA.......AA..."
+      },
+    };
+    start();
+    new_game();
+    for (unsigned d = 0; d < 4; ++d) {
+        for (unsigned w = 0; w < 8; ++w) {
+            game.facing = (uint8_t)d;
+            game.walk = (uint8_t)w;
+            game.redraw = FULL;
+            paint();
+            hero(game.p.x + 24, game.p.y + 27, frames[d][(w >> 2) & 1]);
+        }
+    }
+    render_shutdown();
+    puts("ok: four-direction hero on the field across all walk frames");
+}
+
 int main(void) {
     assets();
     counter();
     menus();
     walking();
+    faces();
     dialogue();
     combat();
     return 0;
