@@ -32,6 +32,9 @@ bool timing_finish(Timing *t) {
         uint32_t now = clock();
         uint32_t delta = now - t->last;
         if (delta < target) continue;
+        /* At 32-bit wrap v13 can pick a torn second read (e.g. 00ffffff)
+           as the smaller sample. Confirm a wrap before committing it. */
+        if (now < t->last && clock() < now) continue;
         t->last = now; /* Late? Drop the debt, never run catch-up updates. */
         t->delta = delta;
         t->elapsed += delta;

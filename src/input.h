@@ -6,7 +6,7 @@
 /* One bit per physical key. Only the action mask combines the confirms. */
 enum Key {
     DOWN = 1, LEFT = 2, RIGHT = 4, UP = 8,
-    SECOND = 16, BACK = 32, CLEAR = 64, ENTER = 128,
+    ENTER = 16, SECOND = 32, CLEAR = 64, BACK = 128,
     OK = SECOND | ENTER
 };
 

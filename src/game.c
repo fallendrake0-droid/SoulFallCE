@@ -60,8 +60,16 @@ static bool can_pause(uint8_t scene) {
     return scene == FIELD || scene == TALK || (scene >= COMMAND && scene <= DODGE);
 }
 
+static bool valid_resume(void) {
+    uint8_t scene = game.resume;
+    if (!can_pause(scene)) return false;
+    if (scene == COMMAND) return game.resume_row < 4;
+    if (scene == TALK || (scene >= ACT && scene <= MERCY)) return game.resume_row < 2;
+    return game.resume_row == 0;
+}
+
 static void pause_step(uint8_t press) {
-    if (!can_pause(game.resume)) {
+    if (!valid_resume()) {
         screen(EXIT);
         return;
     }
@@ -130,8 +138,9 @@ void game_step(const Input *input) {
         } else select_row(press, ITEMS);
         break;
     case LEAVE:
-        if ((press & OK) && game.row) title_screen();
-        else if (press & (OK | BACK | CLEAR)) screen(PAUSED);
+        /* A simultaneous cancel must not discard unsaved progress. */
+        if ((press & (BACK | CLEAR)) || (!game.row && (press & OK))) screen(PAUSED);
+        else if (press & OK) title_screen();
         else select_row(press, 2);
         break;
     case ENDING:

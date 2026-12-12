@@ -7,13 +7,18 @@
 #include "game.h"
 #include "render.h"
 
-static uint32_t now, increment;
+static uint32_t now, increment, torn;
 static unsigned reads;
 
 clock_t test_clock(void) {
+    ++reads;
+    if (torn) {
+        uint32_t bad = torn;
+        torn = 0;
+        return bad;
+    }
     uint32_t sample = now;
     now += increment;
-    ++reads;
     return sample;
 }
 
@@ -22,6 +27,14 @@ static void timing(void) {
     assert(!timing_init(&t, 0) && !timing_init(&t, 19));
     assert(!timing_init(&t, 31) && !timing_init(&t, UINT_MAX));
     assert(!reads);
+    /* A split little-endian read during ffffffff -> 0 can have a zero
+       high byte and stale low bytes. It must not end the frame early. */
+    now = UINT32_MAX - 511;
+    assert(timing_init(&t, 30));
+    now = 0;
+    increment = 1;
+    torn = 0x00ffffff;
+    assert(timing_finish(&t) && t.delta == 1092 && t.last == 580);
     for (unsigned rate = 20; rate <= 30; ++rate) {
         uint32_t start = UINT32_MAX - 600;
         now = start;
@@ -35,7 +48,7 @@ static void timing(void) {
             now = start + deadline - 1;
             reads = 0;
             uint32_t prev = t.elapsed;
-            assert(timing_finish(&t) && reads == 2);
+            assert(timing_finish(&t) && reads == (i == 1 ? 3u : 2u));
             assert(t.last == start + deadline && t.frames == i);
             assert(t.delta == deadline - prev && t.elapsed == deadline);
         }
@@ -161,6 +174,21 @@ static void states(void) {
     game.resume = TEST;
     game_step(&confirm);
     assert(game.scene == EXIT);
+    game_init();
+    screen(PAUSED);
+    game.resume = ITEM;
+    game.resume_row = UINT8_MAX;
+    game_step(&confirm);
+    assert(game.scene == EXIT); /* Invalid cursor must not reach stock[]. */
+    game_init();
+    new_game();
+    screen(LEAVE);
+    game.resume = FIELD;
+    game.row = 1;
+    confirm.held |= CLEAR;
+    confirm.pressed = confirm.held;
+    game_step(&confirm);
+    assert(game.scene == PAUSED); /* Cancel wins even on Go to title. */
     puts("ok: boot, title, test, transient cleanup, invalid scenes and resume, terminal exit");
 }
 

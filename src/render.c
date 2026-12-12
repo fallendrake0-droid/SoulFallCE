@@ -119,8 +119,8 @@ static void draw_test(const Input *input, const Timing *timer, bool full) {
         bool on = input->held & masks[i];
         rect(x, 179, 42, 22, on ? MINT : BLUE);
         center(x + 21, 186, on ? INK : FOAM, names[i]);
+        if (!full) gfx_BlitRectangle(gfx_buffer, (unsigned)x, 179, 42, 22);
     }
-    if (!full) gfx_BlitRectangle(gfx_buffer, 24, 179, 272, 22);
 }
 
 void render(const Input *input, const Timing *timer) {
