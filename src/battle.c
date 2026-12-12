@@ -19,7 +19,18 @@ bool battle_ready(uint8_t scene) {
     if (scene == STRIKE) return b->cursor <= STRIKE_END && b->cursor % STRIKE_STEP == 0;
     if (scene == DODGE) {
         const Soul *s = &b->soul;
-        return s->pattern < PATTERNS && s->tick < s->limit && s->count <= SHOT_LIMIT;
+        if (s->pattern >= PATTERNS || s->tick >= s->limit || (s->limit & 3) ||
+            s->count > SHOT_LIMIT || s->x < 4 || s->x >= ARENA_W - 4 ||
+            s->y < 4 || s->y >= ARENA_H - 4) return false;
+        /* During motion soul_step removes out-of-bounds shots before
+           drawing. Resume has no such pass; check its live prefix once. */
+        if (game.scene != DODGE) {
+            const Shot *p = s->shots;
+            for (uint8_t i = 0; i < s->count; ++i, ++p) {
+                if (p->x < 3 || p->x >= ARENA_W - 3 || p->y < 3 || p->y >= ARENA_H - 3)
+                    return false;
+            }
+        }
     }
     return true;
 }

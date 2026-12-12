@@ -1,0 +1,332 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <graphx.h>
+#include "art.h"
+#include "game.h"
+#include "render.h"
+#include "save.h"
+
+/* Compare the incremental renderer to a cold paint from the same live
+   state. Store short sequences only on the host, so reference paints
+   cannot disturb the real renderer's private two-page history. */
+enum { PIXELS = GFX_LCD_WIDTH * GFX_LCD_HEIGHT, LIMIT = 256 };
+static struct { Game state; uint8_t pixels[PIXELS]; } shots[LIMIT];
+static unsigned count, checked;
+static const Timing timer = { .fps = 30 };
+static const Input idle;
+
+uint8_t save_load(Player *out) { (void)out; return MISSING; }
+bool save_write(const Player *p) { return p->hp != 0; }
+
+static void start(void) {
+    game_init();
+    render_init();
+    count = 0;
+}
+
+static void paint(void) {
+    if (game.redraw == STILL) return;
+    assert(count < LIMIT);
+    Game *state = &shots[count].state;
+    *state = game;
+    if (count && game.scene == TALK) {
+        /* A chest/chime changes behind the dialogue only on returning
+           to the field or rebuilding it after pause. HP changes at once. */
+        const Game *last = &shots[count - 1].state;
+        if (last->scene == FIELD || last->scene == TALK) {
+            state->p.caches = last->p.caches;
+            state->p.tune = last->p.tune;
+        }
+    }
+    swaps = copied = filled = 0;
+    render(&idle, &timer);
+    assert(swaps == 1);
+    /* Even the largest cold room must not refill a covered field or
+       immediately mirror the whole page. */
+    if (game.scene == FIELD && game.redraw == FULL) assert(!copied && filled < 130000);
+    if (game.redraw == MOTION && count && shots[count - 1].state.redraw == MOTION) {
+        /* Warm frames must not fall back to a screen or arena clear. */
+        if (game.scene == STRIKE) assert(!copied && filled <= 600);
+        if (game.scene == DODGE) assert(!copied && filled < 5000);
+        if (game.scene == FIELD) assert(copied <= 20*22 + 207*8 && filled < 2000);
+        if (game.scene == TITLE || game.scene == PAUSED) assert(!copied && filled < 11000);
+    }
+    memcpy(shots[count++].pixels, lcd, PIXELS);
+}
+
+/* Each call supplies a fresh press or a keyless tick. Edge detection
+   and held-key semantics are exercised separately in test_engine.c. */
+static void press(uint8_t keys) {
+    Input input = { .play = {keys, keys} };
+    assert(game_step(&input));
+    paint();
+}
+
+static void compare(void) {
+    render_shutdown();
+    for (unsigned i = 0; i < count; ++i) {
+        game = shots[i].state;
+        game.redraw = FULL;
+        render_init();
+        render(&idle, &timer);
+        if (memcmp(shots[i].pixels, lcd, PIXELS)) {
+            unsigned n = 0;
+            while (shots[i].pixels[n] == lcd[n]) ++n;
+            fprintf(stderr, "frame %u, scene %u row %u: (%u,%u) incremental %c, cold %c\n",
+                    i, game.scene, game.row, n % GFX_LCD_WIDTH, n / GFX_LCD_WIDTH,
+                    shots[i].pixels[n], lcd[n]);
+            assert(0);
+        }
+        assert(!memchr(lcd, 0, PIXELS));
+        render_shutdown();
+    }
+    checked += count;
+}
+
+static void actor(unsigned x, unsigned y, unsigned width, const char *rows) {
+    /* Check the two small sprites against their 3.1 source indices,
+       with the unpainted pixels showing the arena floor. */
+    for (unsigned dy = 0; dy < width; ++dy) {
+        for (unsigned dx = 0; dx < width; ++dx) {
+            char expected = *rows++;
+            assert(lcd[(y + dy) * GFX_LCD_WIDTH + x + dx] == (expected == '.' ? INK : expected));
+        }
+    }
+    assert(!*rows);
+}
+
+static void assets(void) {
+    /* FNV-1a of each 3.1 sprite's original 256 ASCII indices. Check
+       transparency, all RLET runs and every pixel of doubled art. */
+    static const uint32_t original[ART_COUNT] = {
+        [HERO] = 0xeac69ff9u, [LIGHT] = 0xf3244c0au, [STONE] = 0xf388d8e6u,
+        [FIR] = 0x23646a26u, [GEM] = 0x819cc0b7u, [HOME] = 0xf8ae74cdu,
+        [LAMP] = 0x641d04f0u, [SIGN] = 0xb76e124fu, [MOTH] = 0x23ab0c86u,
+        [MAIL] = 0x5594e2b5u, [WELL] = 0xbb61e6e6u, [BOX] = 0xca5ae3b1u,
+        [CHIME] = 0x2c5e51a1u, [CRAB] = 0xbf1420c4u, [DEER] = 0x1b053f5bu,
+        [SQUID] = 0x55c58d7cu, [HERON] = 0x1ce2fea2u, [DRAGON] = 0xa426bd75u
+    };
+    for (unsigned id = 0; id < ART_COUNT; ++id) {
+        unsigned scale = id == LIGHT || id == HOME ? 2 : 1;
+        unsigned size = 16 * scale;
+        render_init();
+        sprite(id, 320 - size, 240 - size, scale);
+        gfx_SwapDraw();
+        uint32_t hash = 2166136261u;
+        for (unsigned y = 240 - size; y < 240; y += scale) {
+            for (unsigned x = 320 - size; x < 320; x += scale) {
+                unsigned i = y * 320 + x;
+                uint8_t c = lcd[i];
+                if (scale == 2) assert(lcd[i+1] == c && lcd[i+320] == c && lcd[i+321] == c);
+                hash = (hash ^ (c ? c : '.')) * 16777619u;
+            }
+        }
+        assert(hash == original[id]);
+        render_shutdown();
+    }
+    start();
+    new_game();
+    battle_start(CLACK);
+    soul_begin();
+    Soul *s = &game.battle.soul;
+    s->x = s->y = 4;
+    s->count = 1;
+    s->shots[0] = (Shot){ARENA_W - 4, ARENA_H - 4, 0, 0};
+    paint();
+    actor(76, 96, 9, "....I...." "...III..." "..IIHII.." ".IIHHHII." "IIHHHHHII"
+                     ".JIIHIIJ." "..JIIIJ.." "...JIJ..." "....J....");
+    actor(76 + ARENA_W - 7, 96 + ARENA_H - 7, 7,
+          "..LLL.." ".LPPPL." "LPQQQPL" "LPQHQPL" "LPQQQPL" ".LPPPL." "..LLL..");
+    compare();
+    puts("ok: original palette, 18 decoded sprites and both arena sprites at the edges");
+}
+
+static void counter(void) {
+    static const unsigned frame[] = {9, 10, 9999, 10000, 0xffffff, 0, 1, 0xffffff, 3};
+    Timing t = timer;
+    start();
+    screen(TEST);
+    for (unsigned i = 0; i < sizeof frame / sizeof frame[0]; ++i) {
+        /* The last pair crosses rollover while paused. First preserve the
+           entire eight-digit counter, then resume with a narrow number. */
+        if (i == 8) {
+            Input mode = { .aux = {AUX_MODE, AUX_MODE} };
+            assert(game_step(&mode) && game.scene == PAUSED);
+            render(&mode, &t);
+            assert(!memcmp(lcd + 124*320, shots[i-1].pixels + 124*320, 8*320));
+            assert(game_step(&mode) && game.scene == TEST);
+        } else if (i) assert(game_step(&idle));
+        t.frames = frame[i];
+        swaps = copied = 0;
+        render(&idle, &t);
+        assert(swaps == !i);
+        if (i > 1 && i < 8) assert(copied <= 64*8);
+        memcpy(shots[count++].pixels, lcd, PIXELS);
+    }
+    render_shutdown();
+    for (unsigned i = 0; i < count; ++i) {
+        render_init();
+        t.frames = frame[i];
+        game.redraw = FULL;
+        render(&idle, &t);
+        assert(!memcmp(lcd, shots[i].pixels, PIXELS));
+        render_shutdown();
+    }
+    checked += count;
+    puts("ok: in-place Engine test counter across digit changes, wrap and pause");
+}
+
+static void menus(void) {
+    start();
+    press(0);
+    press(DOWN); press(OK); press(UP); press(DOWN); press(DOWN); press(OK);
+    assert(game.scene == OPTIONS);
+    press(OK); press(DOWN); press(OK); press(UP); press(DOWN); press(DOWN);
+    press(OK); press(DOWN); press(OK); press(BACK);
+    assert(game.scene == TITLE);
+    new_game();
+    game.p.hp = 1;
+    game.p.letter = DELIVERED;
+    game.p.caches = BIT(GROTTO);
+    paint();
+    press(CLEAR); press(DOWN); press(OK);
+    assert(game.scene == PACK);
+    press(OK); press(OK); press(DOWN); press(OK); press(UP); press(OK);
+    press(BACK); press(DOWN); press(OK); press(OK); press(UP); press(DOWN);
+    press(OK); press(DOWN); press(OK); press(DOWN); press(OK);
+    assert(game.scene == LEAVE);
+    press(DOWN); press(UP); press(BACK); press(BACK);
+    assert(game.scene == FIELD && game.p.hp == 20);
+    compare();
+    puts("ok: hidden-page menu rows, toggles, notices, items, HP, charm and pause");
+}
+
+static void walking(void) {
+    start();
+    new_game();
+    game.settings = INSTANT;
+    paint();
+    /* The first step after dismissal can cross the dialogue placement
+       boundary in either direction. Also reopen without walking. */
+    press(OK); press(OK); press(UP);
+    assert(game.p.y == 78);
+    press(OK); press(OK); press(OK); press(OK); press(DOWN);
+    assert(game.p.y == 80);
+    for (int i = 0; i < 105; ++i) press(RIGHT | UP);
+    for (int i = 0; i < 38; ++i) press(DOWN);
+    compare();
+    puts("ok: instant overlay repair across y=80, diagonal steps, walls and prompts");
+}
+
+static void near_tile(uint8_t room, uint8_t tile) {
+    new_game();
+    game.p.room = room;
+    game.p.hp = 3;
+    for (uint8_t y = 8; y <= 152; y += 8) {
+        for (int x = 8; x <= 248; x += 8) {
+            game.p.x = x;
+            game.p.y = y;
+            if (can_stand(room, x, y) && nearby() == tile) return;
+        }
+    }
+    assert(0);
+}
+
+static void dialogue(void) {
+    static const uint8_t scenes[][2] = {
+        {BEACH, PIP}, {LOCKS, BOARD}, {QUAY, SPRING}, {QUAY, FEN},
+        {WOOD, RAIN}, {WOOD, BUDDING}, {WOOD, FLOWER}, {GROTTO, CACHE},
+        {STAIR, CACHE}, {CROWN, BELL}
+    };
+    for (unsigned i = 0; i < sizeof scenes / sizeof scenes[0]; ++i) {
+        for (int instant = 0; instant <= 1; ++instant) {
+            start();
+            uint8_t tile = scenes[i][1];
+            near_tile(scenes[i][0], tile);
+            game.settings = instant ? INSTANT : 0;
+            if (tile == FEN) game.p.letter = CARRIED;
+            if (tile == BELL) game.p.cleared = ALL_KEEPERS;
+            if (tile >= RAIN && tile <= FLOWER) game.p.tune = tile - RAIN;
+            paint();
+            press(OK);
+            assert(game.scene == TALK);
+            if (instant && game.talk.choice) {
+                /* Back without a cursor move can present the intact room.
+                   Reopen, then change the selection on both pages. */
+                press(BACK);
+                assert(game.scene == FIELD && !copied && !filled);
+                press(OK);
+                assert(game.scene == TALK && !copied);
+            }
+            if (!instant && tile != PIP) { press(0); press(CLEAR); press(BACK); }
+            while (game.scene == TALK) {
+                while (game.talk.shown < game.talk.length) press(0);
+                if (game.talk.choice) {
+                    press(RIGHT); press(LEFT); press(CLEAR); press(BACK);
+                }
+                press(OK);
+            }
+            assert(game.scene == FIELD || game.scene == ENDING);
+            if (game.scene == FIELD) { press(LEFT); press(DOWN); }
+            compare();
+        }
+    }
+    char script[256];
+    memset(script, 'W', 255);
+    memcpy(script + 200, "\nTwo\nThree\nFour", 15);
+    script[255] = '\0';
+    start();
+    new_game();
+    introduction();
+    begin_text(script);
+    paint();
+    while (game.talk.shown < game.talk.length) press(0);
+    compare();
+    puts("ok: seven rooms, final reveal, spring, chimes, chests, resume and long text");
+}
+
+static void combat(void) {
+    for (int pattern = 0; pattern < PATTERNS; ++pattern) {
+        start();
+        new_game();
+        game.settings = INSTANT;
+        battle_start(pattern % KEEPERS);
+        paint();
+        press(RIGHT); press(OK); press(DOWN); press(BACK);
+        press(RIGHT); press(OK); press(DOWN); press(UP); press(BACK);
+        press(LEFT); press(LEFT); press(OK);
+        assert(game.scene == STRIKE);
+        for (int i = 0; i < 40; ++i) press(0);
+        press(OK);
+        assert(game.scene == RESPONSE);
+        soul_begin();
+        Soul *s = &game.battle.soul;
+        s->pattern = pattern;
+        /* Overlap the soul and pack both edges. Remove one entry so that
+           the former last shot gets a new index on the next frame. */
+        s->count = SHOT_LIMIT;
+        for (int i = 0; i < SHOT_LIMIT; ++i)
+            s->shots[i] = (Shot){3 + 7*i, i % 2 ? 3 : ARENA_H - 4, 0, i % 2 ? 2 : -2};
+        s->shots[0].dx = -1;
+        s->shots[1] = s->shots[2] = (Shot){s->x, s->y, 1, 1};
+        paint();
+        press(0); press(CLEAR); press(BACK);
+        assert(game.scene == DODGE && s->guard && s->count == SHOT_LIMIT - 1);
+        while (game.scene == DODGE) press(s->tick & 32 ? RIGHT | UP : LEFT | DOWN);
+        if (game.scene == FALLEN) { press(DOWN); press(UP); press(OK); }
+        assert(game.scene == COMMAND);
+        compare();
+    }
+    printf("ok: strike stripes, seven patterns, 24 shots, guard and compaction; %u cold paints matched\n", checked);
+}
+
+int main(void) {
+    assets();
+    counter();
+    menus();
+    walking();
+    dialogue();
+    combat();
+    return 0;
+}

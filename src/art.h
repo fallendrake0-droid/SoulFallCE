@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-/* ASCII palette indices let sprites live directly in the program image:
-   two GraphX size bytes, then one character per pixel. '.' is transparent. */
+/* Both GraphX formats use these indices directly. Plain sprites use
+   '.' for transparency, RLET sprites encode gaps as skip counts. */
 enum Color {
     INK = 'A', NIGHT, BLUE, DENIM, HAZE, LILAC,   /* A-F */
     FOAM, IVORY, SUN, GOLD, ORANGE, RED,          /* G-L */
@@ -13,7 +13,10 @@ enum Color {
     PINE, LEAF, BUD, BARK, SAND                   /* V-Z */
 };
 
-enum Art { HERO, LIGHT, STONE, FIR, GEM, HOME, LAMP, SIGN, MOTH, MAIL, WELL, BOX, CHIME, CRAB, DEER, SQUID, HERON, DRAGON };
+enum Art {
+    HERO, LIGHT, STONE, FIR, GEM, HOME, LAMP, SIGN, MOTH, MAIL, WELL, BOX,
+    CHIME, CRAB, DEER, SQUID, HERON, DRAGON, ART_COUNT
+};
 void art_init(void);
 void sprite(uint8_t id, int x, uint8_t y, uint8_t scale);
 

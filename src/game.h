@@ -18,6 +18,15 @@ enum Dirty { STILL, MOTION, FULL };
 enum Setting { INSTANT = 1, GENTLE = 2 };
 enum { PATCH_W = 16, PATCH_H = 18 };
 
+/* Only the old drawing coordinates, never a second simulation or image.
+   Two pages of these still fit in the unused end of the walking patch. */
+typedef struct { uint8_t x, y; } Position;
+typedef struct {
+    Position soul, shots[SHOT_LIMIT];
+    uint8_t count, time, hp;
+    bool guarded;
+} Trail;
+
 typedef struct {
     uint8_t scene, row, redraw, settings;
     Player p;
@@ -27,7 +36,13 @@ typedef struct {
     /* The field is reconstructed on leaving combat. Its sprite backing
        store is never live while any encounter is running (even paused). */
     union {
-        Battle battle;
+        struct {
+            Battle battle;
+            union {
+                Trail trail[2];
+                uint8_t marker[2];
+            };
+        };
         uint8_t walking_patch[2 + PATCH_W * PATCH_H];
     };
 } Game;

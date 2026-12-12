@@ -28,7 +28,9 @@ BINDIR = bin/debug
 endif
 
 # Per-unit -Oz is smaller here than LTO. Keep the arithmetic helpers in RAM.
-CFLAGS = -std=c11 -Oz -Wall -Wextra -Wshadow -Wconversion -Wdouble-promotion \
+# The v13 tail-call transform spills and reloads the GraphX wrapper
+# arguments. Ordinary calls are smaller and faster on this target.
+CFLAGS = -std=c11 -Oz -fno-optimize-sibling-calls -Wall -Wextra -Wshadow -Wconversion -Wdouble-promotion \
          -Wstrict-prototypes -Wmissing-prototypes -Wformat=2 -Wundef -Werror
 override CFLAGS += -DSF_FPS=$(FPS) -DSF_VERSION=\"$(VERSION)\" -MP -fstack-usage
 LTO = NO

@@ -96,7 +96,11 @@ void test_save(void) {
     assert(!save_write(&p) && !writes);
     low_ram = false;
     assert(save_write(&p));
-    assert(vars[0].size == 18 && !vars[1].exists);
+    static const uint8_t initial[] = {
+        'S', 'F', 1, 0, 0, 40, 80, 20, 2, 1, 0, 0, 0, 0, 0, 0, 0xc8, 0xbc
+    };
+    assert(vars[0].size == sizeof initial && !vars[1].exists);
+    assert(!memcmp(vars[0].data, initial, sizeof initial));
     assert(save_write(&p) && writes == 1);
     assert(save_load(&copy) == READY && !memcmp(&p, &copy, sizeof p));
     for (int i = 0; i < 18; ++i) {

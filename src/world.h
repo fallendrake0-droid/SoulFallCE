@@ -29,9 +29,10 @@ typedef struct {
 /* One 3-byte rectangle per feature, in 16 px tiles. Positions are relative
    to the 256 x 160 walkable field. Width and height are never zero. */
 typedef struct { uint8_t kind, pos, size; } Stamp;
-#define TILE_X(s) (((s)->pos & 15) << 4)
+/* The low nibble becomes the high nibble of a pixel offset. */
+#define TILE_X(s) ((uint8_t)((s)->pos << 4))
 #define TILE_Y(s) ((s)->pos & 240)
-#define TILE_W(s) (((s)->size & 15) << 4)
+#define TILE_W(s) ((uint8_t)((s)->size << 4))
 #define TILE_H(s) ((s)->size & 240)
 
 typedef struct {

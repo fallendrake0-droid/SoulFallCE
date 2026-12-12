@@ -2,9 +2,9 @@
 
 SoulFallCE is a lightweight, performance-optimised Undertale-inspired RPG for the TI-84 Plus CE, written in C using the CE C/C++ Toolchain.
 
-**[Download SoulFallCE 3.1](release/SoulFallCE-3.1.zip)** · [Install](docs/INSTALL.txt) · [Engine test](#engine-test) · [Build on Debian](#develop-on-debian-linux) · [Measurements](docs/ENGINE.md)
+**[Download SoulFallCE 3.2](release/SoulFallCE-3.2.zip)** · [Install](docs/INSTALL.txt) · [Engine test](#engine-test) · [Build on Debian](#develop-on-debian-linux) · [Measurements](docs/ENGINE.md) · [Renderer](docs/GRAPHICS.md)
 
-**Phase 2: core engine.** Version 3.1 adds a pause control to the engine test and validates scene data before an update or resume can use it. The existing **Tide Bell** adventure is still playable. This release adds no story, maps or encounters. The native program ran in the CEmu core with simulated OS calls. **A physical calculator and a TI-OS ROM have not been tested.**
+**Phase 3: renderer.** Version 3.2 redraws only uncovered content, reuses both GraphX pages per scene and defers the LCD copy until a draw needs it. Full rooms fell from 65.7 ms to 19.9 ms mean in the simulated CEmu core, with every sampled pixel still matching 3.1 except the version tag; the [renderer report](docs/GRAPHICS.md) has the measurements. The existing **Tide Bell** adventure, saves and controls are unchanged. The native program ran in the CEmu core with simulated OS calls. **A physical calculator and a TI-OS ROM have not been tested.**
 
 The Tide Bell cracked last night, and its voice fell into your lamp. Carry it back to the tower across seven rooms, meet five keepers and decide who gets to hear the morning. You can finish without landing a single hit.
 
@@ -66,7 +66,7 @@ In **Options**, turn on **Text: instant** or **Tide: gentle** (less damage, long
 
 - **While walking**, press `CLEAR` → **Save** → `2nd`. Look for **Saved**. There is **one manual checkpoint**, no autosave. You can pause dialogue and battles, but you must return to the field to save.
 - Choose **Go to title** and confirm. Use **Continue** to load, or `CLEAR` at the title to quit. **New Game** doesn't erase your checkpoint unless you save over it.
-- Version 3.1 reads the same save format as 1.0, 1.1 and 2.1. Saves alternate between `SFCEVA` and `SFCEVB`. These are not installation files. **Back up both AppVars if present**, particularly before clearing RAM. New writes go to RAM, not automatically to Archive.
+- Version 3.2 reads the same save format as 1.0, 1.1, 2.1 and 3.1. Saves alternate between `SFCEVA` and `SFCEVB`. These are not installation files. **Back up both AppVars if present**, particularly before clearing RAM. New writes go to RAM, not automatically to Archive.
 - **Backup found** means one copy was unusable. Continue, check your progress and save again to repair the backup. **Save damaged** means neither could be loaded. Keep copies before starting over. If a save fails, do not assume progress was recorded.
 
 ## Engine test
@@ -106,7 +106,7 @@ From the checkout root (or `source/` in the player ZIP), with CEdev extracted as
 sudo apt update
 sudo apt install build-essential ca-certificates curl git python3 unzip libtinfo6 libzstd1 zlib1g
 export PATH="$HOME/ce-sdk-13/CEdev/bin:$PATH"
-make version    # SoulFallCE 3.1, CE C/C++ Toolchain v13.0
+make version    # SoulFallCE 3.2, CE C/C++ Toolchain v13.0
 make clean      # remove bin/, obj/ and build/check
 make test       # engine and game tests, GCC with ASan and UBSan
 make            # release:     bin/SOULFALLCE.8xp (ZX0)
@@ -117,7 +117,7 @@ Both builds are native and use the same calculator name, `SOULFALL` (eight-chara
 
 ## Status and verification
 
-The [3.1 ZIP](release/SoulFallCE-3.1.zip) contains the **21,312-byte** native release, CE Libraries v15.0, checksums, buildable source and notices. Earlier releases: [2.1](release/SoulFallCE-2.1.zip), [1.1](release/SoulFallCE-1.1.zip) and [1.0](release/SoulFallCE-1.0.zip). The [Phase 1 audit](docs/AUDIT.md) describes 1.1.
+The [3.2 ZIP](release/SoulFallCE-3.2.zip) contains the **23,110-byte** native release, CE Libraries v15.0, checksums, buildable source and notices. Earlier releases: [3.1](release/SoulFallCE-3.1.zip), [2.1](release/SoulFallCE-2.1.zip), [1.1](release/SoulFallCE-1.1.zip) and [1.0](release/SoulFallCE-1.0.zip). The [Phase 1 audit](docs/AUDIT.md) describes 1.1.
 
 - **Linux:** 14 test groups passed, including all 262,144 transitions between 512 input combinations, timer rollover, pause, invalid states, shutdown, four routes and save failures. `make check` runs the same suite as `make test`.
 - **Native builds:** CEdev v13 release and debug passed format, checksum and payload comparisons. Both have **360 bytes of writable static data** for the engine and game combined. This is **not** total RAM use: the expanded image, libraries, stack and OS also need space.

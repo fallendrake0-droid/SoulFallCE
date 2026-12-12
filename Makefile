@@ -28,7 +28,7 @@ test-rom: release
 include tests/check.mk
 clean:
 	rm -rf bin obj
-	rm -f build/check
+	rm -f build/check build/check-render
 
 # Don't race a parallel clean against either compiler.
 ifneq ($(filter clean,$(MAKECMDGOALS)),)

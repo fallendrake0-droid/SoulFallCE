@@ -15,8 +15,13 @@ static const uint16_t palette[] = {
     RGB(132, 78, 57),   RGB(221, 155, 90)
 };
 
+#define PAIR(row) row row
 #define SIZE16 "\020\020"
-static const uint8_t pixels[][2 + 16 * 16] = {
+/* LIGHT..LAMP: native GraphX RLET. Each row alternates a skip count,
+   literal count and literal indices until the width is reached. LIGHT
+   and HOME occur only at 2x; PAIR repeats each doubled row in those
+   32x32 assets. All other IDs use plain 16x16 sprites for runtime scaling. */
+static const char *const pixels[] = {
     [HERO] = SIZE16
         "......AAAA......"
         "....AAIJKKAA...."
@@ -34,108 +39,108 @@ static const uint8_t pixels[][2 + 16 * 16] = {
         ".A.ACEFTFECA..A."
         "...AABAAAABA...."
         "....AA...AA.....",
-    [LIGHT] = SIZE16
-        ".......J........"
-        "......JIJ......."
-        "......JIJ......."
-        ".....JIHIJ......"
-        "....JIHHHIJ....."
-        "..JJIHHHHHIJJ..."
-        ".JIIHHHHHHHIIJ.."
-        "..JJIHHHHHIJJ..."
-        "....JIHHHIJ....."
-        ".....JIHIJ......"
-        "......JIJ......."
-        "......JIJ......."
-        ".......J........"
-        "................"
-        ".......I........"
-        "................",
+    [LIGHT] = "\040\040"
+        PAIR("\016\002JJ\020")
+        PAIR("\014\006JJIIJJ\016")
+        PAIR("\014\006JJIIJJ\016")
+        PAIR("\012\012JJIIHHIIJJ\014")
+        PAIR("\010\016JJIIHHHHHHIIJJ\012")
+        PAIR("\004\026JJJJIIHHHHHHHHHHIIJJJJ\006")
+        PAIR("\002\032JJIIIIHHHHHHHHHHHHHHIIIIJJ\004")
+        PAIR("\004\026JJJJIIHHHHHHHHHHIIJJJJ\006")
+        PAIR("\010\016JJIIHHHHHHIIJJ\012")
+        PAIR("\012\012JJIIHHIIJJ\014")
+        PAIR("\014\006JJIIJJ\016")
+        PAIR("\014\006JJIIJJ\016")
+        PAIR("\016\002JJ\020")
+        PAIR("\040")
+        PAIR("\016\002II\020")
+        PAIR("\040"),
     [STONE] = SIZE16
-        ".....BBBBB......"
-        "...BBFFEEEBB...."
-        "..BFEEDDEDEEBB.."
-        ".BFEEDDDCDDDEEB."
-        ".BEEDDDCCDDDDDB."
-        ".BDDDDDCCDDDDCB."
-        "BDDCCCBBBBBCCCB."
-        "BCCBBBBBCDDDBBB."
-        "BBCDDDEBCDDCCBB."
-        ".BEEEDDDBBCCBBCB"
-        ".BDDDDCCCBCCBCCB"
-        ".BDCCCCCCBBBCCCB"
-        ".BCCCCBBBCCBCCC."
-        ".BBBBBCDDCCBBBB."
-        "..BBBBBCCCBBA..."
-        "...AAAAAAAAA....",
+        "\005\005BBBBB\006"
+        "\003\011BBFFEEEBB\004"
+        "\002\014BFEEDDEDEEBB\002"
+        "\001\016BFEEDDDCDDDEEB\001"
+        "\001\016BEEDDDCCDDDDDB\001"
+        "\001\016BDDDDDCCDDDDCB\001"
+        "\000\017BDDCCCBBBBBCCCB\001"
+        "\000\017BCCBBBBBCDDDBBB\001"
+        "\000\017BBCDDDEBCDDCCBB\001"
+        "\001\017BEEEDDDBBCCBBCB"
+        "\001\017BDDDDCCCBCCBCCB"
+        "\001\017BDCCCCCCBBBCCCB"
+        "\001\016BCCCCBBBCCBCCC\001"
+        "\001\016BBBBBCDDCCBBBB\001"
+        "\002\013BBBBBCCCBBA\003"
+        "\003\011AAAAAAAAA\004",
     [FIR] = SIZE16
-        ".......AA......."
-        "......AXXA......"
-        ".....AUXWWA....."
-        ".....AXWVVW....."
-        "....AXWVVVVA...."
-        "...AXWVWVVVVA..."
-        "..AXWWVXVVRVRA.."
-        "....AVXXWVVV...."
-        "...AXXWWVVVVA..."
-        "..AXXWWVVVRVVA.."
-        ".AXWWVVVRRVVVVA."
-        "AXWVVVVRRRRVRRRA"
-        ".AVVRRARAYARRVA."
-        "...AA.AAYYA.AA.."
-        ".....AAYYYAA...."
-        "....AAAAAAAAA...",
+        "\007\002AA\007"
+        "\006\004AXXA\006"
+        "\005\006AUXWWA\005"
+        "\005\006AXWVVW\005"
+        "\004\010AXWVVVVA\004"
+        "\003\012AXWVWVVVVA\003"
+        "\002\014AXWWVXVVRVRA\002"
+        "\004\010AVXXWVVV\004"
+        "\003\012AXXWWVVVVA\003"
+        "\002\014AXXWWVVVRVVA\002"
+        "\001\016AXWWVVVRRVVVVA\001"
+        "\000\020AXWVVVVRRRRVRRRA"
+        "\001\016AVVRRARAYARRVA\001"
+        "\003\002AA\001\005AAYYA\001\002AA\002"
+        "\005\007AAYYYAA\004"
+        "\004\011AAAAAAAAA\003",
     [GEM] = SIZE16
-        "......AG........"
-        ".....AGUT......."
-        ".....AGUTA...A.."
-        "....AGUUTSA.AU.."
-        "..A.AGUTTSA.GUA."
-        ".AGAAGUTTSAGUTA."
-        ".AGUAUUTTSAGUTA."
-        ".AGUAAUTTAGUTSA."
-        ".ATUUAAUTAGUTSA."
-        ".ATTTUUATGUTSA.."
-        "..ASTTUAGUTSSEA."
-        "..AESTTAGTSSDA.."
-        ".AEDEASAASDDEEA."
-        ".ADDCCCCCCCCDDA."
-        "..ACCCBBBCCCAA.."
-        "...AAAAAAAAA....",
-    [HOME] = SIZE16
-        "..........AA...."
-        ".....AAAA.AYA..."
-        "....AQQPPAAYA..."
-        "...AQPPPLLAKA..."
-        "..AQPLLLMLLLA..."
-        ".AQPLLLMLLMLLA.."
-        "AQPLMLLLMLLMLLA."
-        "APLLLLMLLMLLLMMA"
-        ".AMMMMMMMMMMMMA."
-        ".AZZZZZZZZZZZYA."
-        ".AZAJIAAYYAIIYA."
-        ".AZAIIABYYAJIYA."
-        ".AZAAAABYJAAAIA."
-        ".AZZZZAAYYAZZYA."
-        ".AYYYYABBBAYYYA."
-        ".AAAAAAAAAAAAAA.",
+        "\006\002AG\010"
+        "\005\004AGUT\007"
+        "\005\005AGUTA\003\001A\002"
+        "\004\007AGUUTSA\001\002AU\002"
+        "\002\001A\001\007AGUTTSA\001\003GUA\001"
+        "\001\016AGAAGUTTSAGUTA\001"
+        "\001\016AGUAUUTTSAGUTA\001"
+        "\001\016AGUAAUTTAGUTSA\001"
+        "\001\016ATUUAAUTAGUTSA\001"
+        "\001\015ATTTUUATGUTSA\002"
+        "\002\015ASTTUAGUTSSEA\001"
+        "\002\014AESTTAGTSSDA\002"
+        "\001\016AEDEASAASDDEEA\001"
+        "\001\016ADDCCCCCCCCDDA\001"
+        "\002\014ACCCBBBCCCAA\002"
+        "\003\011AAAAAAAAA\004",
+    [HOME] = "\040\040"
+        PAIR("\024\004AAAA\010")
+        PAIR("\012\010AAAAAAAA\002\006AAYYAA\006")
+        PAIR("\010\022AAQQQQPPPPAAAAYYAA\006")
+        PAIR("\006\024AAQQPPPPPPLLLLAAKKAA\006")
+        PAIR("\004\026AAQQPPLLLLLLMMLLLLLLAA\006")
+        PAIR("\002\032AAQQPPLLLLLLMMLLLLMMLLLLAA\004")
+        PAIR("\000\036AAQQPPLLMMLLLLLLMMLLLLMMLLLLAA\002")
+        PAIR("\000\040AAPPLLLLLLLLMMLLLLMMLLLLLLMMMMAA")
+        PAIR("\002\034AAMMMMMMMMMMMMMMMMMMMMMMMMAA\002")
+        PAIR("\002\034AAZZZZZZZZZZZZZZZZZZZZZZYYAA\002")
+        PAIR("\002\034AAZZAAJJIIAAAAYYYYAAIIIIYYAA\002")
+        PAIR("\002\034AAZZAAIIIIAABBYYYYAAJJIIYYAA\002")
+        PAIR("\002\034AAZZAAAAAAAABBYYJJAAAAAAIIAA\002")
+        PAIR("\002\034AAZZZZZZZZAAAAYYYYAAZZZZYYAA\002")
+        PAIR("\002\034AAYYYYYYYYAABBBBBBAAYYYYYYAA\002")
+        PAIR("\002\034AAAAAAAAAAAAAAAAAAAAAAAAAAAA\002"),
     [LAMP] = SIZE16
-        ".......II......."
-        "......IHHI......"
-        ".....JIHGIJ....."
-        "......JOOK......"
-        "....AAALLAAA...."
-        "....AEEEEEEA...."
-        "....AAADDDAA...."
-        ".....AEEEDA....."
-        ".....AEFDDA....."
-        ".....AEFDDA....."
-        ".....AEFDDA....."
-        ".....AEEDDA....."
-        ".....ADDDDA....."
-        "....AFFFFFFA...."
-        "....ADDDDDDA...."
-        "....AAAAAAAA....",
+        "\007\002II\007"
+        "\006\004IHHI\006"
+        "\005\006JIHGIJ\005"
+        "\006\004JOOK\006"
+        "\004\010AAALLAAA\004"
+        "\004\010AEEEEEEA\004"
+        "\004\010AAADDDAA\004"
+        "\005\006AEEEDA\005"
+        "\005\006AEFDDA\005"
+        "\005\006AEFDDA\005"
+        "\005\006AEFDDA\005"
+        "\005\006AEEDDA\005"
+        "\005\006ADDDDA\005"
+        "\004\010AFFFFFFA\004"
+        "\004\010ADDDDDDA\004"
+        "\004\010AAAAAAAA\004",
     [SIGN] = SIZE16
         "................"
         "......AAAA......"
@@ -325,15 +330,21 @@ static const uint8_t pixels[][2 + 16 * 16] = {
         "....AAAAAAAA...."
 };
 
+_Static_assert(sizeof pixels / sizeof pixels[0] == ART_COUNT, "Missing art");
+_Static_assert(sizeof palette / sizeof palette[0] == SAND - INK + 1, "Missing color");
+
 void art_init(void) {
     gfx_SetPalette(palette, sizeof palette, INK);
     gfx_SetTransparentColor('.');
 }
 
 void sprite(uint8_t id, int x, uint8_t y, uint8_t scale) {
-    assert(id < sizeof pixels / sizeof pixels[0]);
+    assert(id < ART_COUNT);
     assert(scale && x >= 0 && x + 16 * scale <= GFX_LCD_WIDTH && y + 16 * scale <= GFX_LCD_HEIGHT);
-    const gfx_sprite_t *s = (const gfx_sprite_t *)pixels[id];
-    if (scale == 1) gfx_TransparentSprite_NoClip(s, (unsigned)x, y);
+    const void *s = pixels[id];
+    if (id >= LIGHT && id <= LAMP) {
+        assert(scale == (id == LIGHT || id == HOME ? 2 : 1));
+        gfx_RLETSprite_NoClip(s, (unsigned)x, y);
+    } else if (scale == 1) gfx_TransparentSprite_NoClip(s, (unsigned)x, y);
     else gfx_ScaledTransparentSprite_NoClip(s, (unsigned)x, y, scale, scale);
 }

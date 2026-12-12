@@ -1,5 +1,6 @@
 #include <string.h>
 #include "game.h"
+#include "art.h"
 #include "save.h"
 
 Game game;
@@ -90,12 +91,21 @@ static bool can_pause(uint8_t scene) {
 static bool valid_scene(uint8_t scene, uint8_t row) {
     if (scene > EXIT || (row && row > last_row(scene))) return false;
     /* Resume draws immediately, before the restored scene's next update.
+       Bound the HP bar, the walker patch and the 2x face before NoClip.
        TALK may repaint the field and RESPONSE can return directly to it. */
+    if (scene == FIELD || scene == TALK || (scene >= COMMAND && scene <= DODGE)) {
+        if (!game.p.hp || game.p.hp > max_hp(&game.p)) return false;
+    }
     if (scene == FIELD || scene == TALK || scene == RESPONSE) {
-        if (!game.p.hp || game.p.room >= ROOM_COUNT || game.p.charm > LENS) return false;
+        if (game.p.room >= ROOM_COUNT || game.p.charm > LENS ||
+            game.p.x < 8 || game.p.x > 248 || game.p.y < 8 || game.p.y > 152) return false;
         if (scene == FIELD) return true;
         if (!game.talk.page || game.talk.shown > game.talk.length) return false;
-        if (scene == TALK) return game.talk.speaker && game.talk.choice <= FINAL;
+        if (scene == TALK) {
+            uint8_t face = game.talk.face;
+            return game.talk.speaker && game.talk.choice <= FINAL &&
+                   (face == LIGHT || (face >= SIGN && face < ART_COUNT));
+        }
     }
     if (scene >= COMMAND && scene <= FALLEN) return battle_ready(scene);
     if (scene == ENDING) return game.ending <= WATCH;

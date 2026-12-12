@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <keypadc.h>
+#include "art.h"
 #include "engine.h"
 #include "game.h"
 #include "render.h"
@@ -336,6 +337,48 @@ static void invalid_payloads(void) {
     puts("ok: empty and inconsistent field, dialogue and encounter data rejected");
 }
 
+static void unsafe_draws(void) {
+    /* These scenes would draw immediately on resume, before the usual
+       movement and shot removal pass can restore the coordinate bounds. */
+    game_init();
+    new_game();
+    game.resume = FIELD;
+    game.p.y = 206;
+    expect_fault(PAUSED, 0);
+    new_game();
+    game.p.x = 0;
+    expect_fault(FIELD, 0);
+    new_game();
+    game.p.hp = UINT8_MAX;
+    expect_fault(PACK, 0);
+    new_game();
+    introduction();
+    game.resume = TALK;
+    game.talk.face = ART_COUNT;
+    expect_fault(PAUSED, 0);
+    game.talk.face = FIR; /* 1x tile, not a 2x face */
+    expect_fault(TALK, 0);
+    battle_start(CLACK);
+    soul_begin();
+    game.resume = DODGE;
+    Soul *s = &game.battle.soul;
+    s->x = UINT8_MAX;
+    expect_fault(PAUSED, 0);
+    s->x = 4;
+    s->y = 140;
+    expect_fault(DODGE, 0);
+    s->y = 4;
+    s->limit = 1;
+    expect_fault(PAUSED, 0);
+    s->limit = 132;
+    s->count = 1;
+    s->shots[0] = (Shot){UINT8_MAX, 3, 0, 0};
+    expect_fault(PAUSED, 0);
+    s->shots[0] = (Shot){3, ARENA_H - 3, 0, 0};
+    expect_fault(PAUSED, 0);
+    puts("ok: unsafe NoClip positions, meters and dialogue sprite IDs rejected before resume");
+}
+
 static void lifecycle(void) {
     scripted = true;
     reads = scans = 0;
@@ -377,5 +420,6 @@ void test_engine(void) {
     states();
     invalid_states();
     invalid_payloads();
+    unsafe_draws();
     lifecycle();
 }

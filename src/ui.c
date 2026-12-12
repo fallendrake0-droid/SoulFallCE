@@ -14,9 +14,19 @@ void frame(int x, uint8_t y, int w, uint8_t h, uint8_t color) {
     gfx_Rectangle_NoClip((unsigned)x, y, (unsigned)w, h);
 }
 
+/* The four large panels inset their opaque interiors by 3..6 pixels.
+   Stroke only the rim instead of painting thousands of covered pixels.
+   The gold trim is two pixels in; blue trim sits on the outer edge. */
+void border(int x, uint8_t y, int w, uint8_t h, uint8_t rim, uint8_t color) {
+    for (uint8_t i = 0; i < rim; ++i)
+        frame(x + i, y + i, w - 2 * i, h - 2 * i, i == (color == GOLD ? 2 : 0) ? color : INK);
+}
+
 void star(int x, uint8_t y, uint8_t color) {
-    rect(x - 2, y, 5, 1, color);
-    rect(x, y - 3, 1, 7, color);
+    assert(x >= 2 && x < GFX_LCD_WIDTH - 2 && y >= 3 && y < GFX_LCD_HEIGHT - 3);
+    gfx_SetColor(color);
+    gfx_HorizLine_NoClip((unsigned)(x - 2), y, 5);
+    gfx_VertLine_NoClip((unsigned)x, y - 3, 7);
 }
 
 void text(int x, uint8_t y, uint8_t color, const char *s) {
@@ -35,32 +45,50 @@ void heading(uint8_t y, const char *s) {
 }
 
 void footer(const char *s) {
-    rect(0, 217, 320, 23, INK);
+    rect(0, 218, 320, 22, INK);
     rect(0, 217, 320, 1, DENIM);
     center(160, 225, FOAM, s);
 }
 
-void option(int x, uint8_t y, int w, const char *s, bool on) {
-    if (on) {
-        rect(x, y, w, 20, GOLD);
+bool option(int x, uint8_t y, int w, const char *s, uint8_t row) {
+    if (!dirty_row(row)) return false;
+    uint8_t color = IVORY;
+    if (row == game.row) {
+        color = INK;
+        rect(x, y + 18, w, 2, GOLD);
+        gfx_VertLine_NoClip((unsigned)x, y, 18);
+        gfx_VertLine_NoClip((unsigned)(x + w - 1), y, 18);
         rect(x + 1, y, w - 2, 18, SUN);
         rect(x + 8, y + 7, 5, 5, WINE);
-        rect(x + 10, y + 5, 1, 9, WINE);
-        rect(x + 6, y + 9, 9, 1, WINE);
+        gfx_VertLine_NoClip((unsigned)(x + 10), y + 5, 9);
+        gfx_HorizLine_NoClip((unsigned)(x + 6), y + 9, 9);
+    } else {
+        if (game.redraw != FULL) rect(x, y, w, 20, NIGHT);
+        if (game.scene == TITLE && row == 1 && game.save_state < READY) color = HAZE;
     }
-    text(x + 22, y + 6, on ? INK : IVORY, s);
+    text(x + 22, y + 6, color, s);
+    return true;
 }
 
-void night_sky(void) {
-    gfx_FillScreen(NIGHT);
+static void stars(uint8_t first, uint8_t limit) {
+    /* Don't cover then clear the 292x86 battle or 242x150 pause
+       interior. Leave the tip at y=186..187 of the star centred at y=184. */
+    bool panel = game.scene >= COMMAND && game.scene <= RESPONSE;
+    bool menu = (game.scene == PAUSED && game.resume != TEST) || game.scene == PACK || game.scene == LEAVE;
     /* Additive steps instead of two integer divides per star. */
     int x = 6;
     uint8_t y = 8;
     for (uint8_t i = 0; i < 62; ++i) {
-        if (!(i & 7)) star(x, y, HAZE);
-        else {
-            gfx_SetColor(i & 1 ? DENIM : LILAC);
-            gfx_SetPixel((unsigned)x, y);
+        if (y >= first && y < limit && !(panel && y >= 92 && y < 183) &&
+            !(menu && x >= 36 && x < 284 && y >= 44 && y < 203)) {
+            if (panel && y == 184) {
+                gfx_SetColor(HAZE);
+                gfx_VertLine_NoClip((unsigned)x, y + 2, 2);
+            } else if (!(i & 7)) star(x, y, HAZE);
+            else {
+                gfx_SetColor(i & 1 ? DENIM : LILAC);
+                gfx_SetPixel((unsigned)x, y);
+            }
         }
         x += 97;
         if (x >= 6 + 308) x -= 308;
@@ -69,34 +97,65 @@ void night_sky(void) {
     }
 }
 
-/* Seven rows of five bits. Set bits are coalesced into horizontal strokes. */
-static const uint8_t letters[][7] = {
-    {15,16,16,14, 1, 1,30}, {14,17,17,17,17,17,14},
-    {17,17,17,17,17,17,14}, {16,16,16,16,16,16,31},
-    {31,16,16,30,16,16,16}, {14,17,17,17,31,17,17},
-    {15,16,16,16,16,16,15}, {31,16,16,30,16,16,31}
-};
-static const uint8_t title[] = {0, 1, 2, 3, 4, 5, 3, 3, 6, 7};
+void night_sky(void) {
+    gfx_FillScreen(NIGHT);
+    stars(0, 210);
+}
 
+void lower_sky(void) {
+    /* Replacing the battle panel leaves the portrait and HUD intact. */
+    rect(0, 92, 320, 125, NIGHT);
+    stars(92, 210);
+}
+
+/* The 5x7 title art in five-pixel grid units. Merge adjoining blocks
+   of the same ink. Cast the two-colour shadow only below exposed edges,
+   never beneath another block. Each line is one letter, top halves
+   first, then bottom halves. */
 static void logo(void) {
-    for (uint8_t i = 0; i < sizeof title; ++i) {
-        for (uint8_t j = 0; j < 7; ++j) {
-            int x = 13 + i * 30;
-            uint8_t row = letters[title[i]][j];
-            uint8_t y = 15 + j * 5;
-            for (uint8_t b = 16; b;) {
-                if (row & b) {
-                    int start = x;
-                    do { x += 5; b >>= 1; } while (row & b);
-                    rect(start, y + 3, x - start, 6, WINE);
-                    rect(start, y + 2, x - start, 5, ORANGE);
-                    rect(start, y, x - start, 5, j < 4 ? IVORY : SUN);
-                } else {
-                    x += 5;
-                    b >>= 1;
-                }
-            }
-        }
+#define B(x,y,w,h) {13+5*(x),15+5*(y),5*(w),5*(h)}
+#define S(x,y,w) {13+5*(x),20+5*(y),5*(w)}
+    static const struct { uint16_t x; uint8_t y, w, h; } strokes[] = {
+        B(1,0,4,1), B(0,1,1,2), B(1,3,3,1),
+        B(7,0,3,1), B(6,1,1,3), B(10,1,1,3),
+        B(12,0,1,4), B(16,0,1,4),
+        B(18,0,1,4),
+        B(24,0,5,1), B(24,1,1,3), B(25,3,3,1),
+        B(31,0,3,1), B(30,1,1,3), B(34,1,1,3),
+        B(36,0,1,4),
+        B(42,0,1,4),
+        B(49,0,4,1), B(48,1,1,3),
+        B(54,0,5,1), B(54,1,1,3), B(55,3,3,1),
+        B(4,4,1,2), B(0,6,4,1),
+        B(6,4,1,2), B(10,4,1,2), B(7,6,3,1),
+        B(12,4,1,2), B(16,4,1,2), B(13,6,3,1),
+        B(18,4,1,3), B(19,6,4,1),
+        B(24,4,1,3),
+        B(30,4,5,1), B(30,5,1,2), B(34,5,1,2),
+        B(36,4,1,3), B(37,6,4,1),
+        B(42,4,1,3), B(43,6,4,1),
+        B(48,4,1,2), B(49,6,4,1),
+        B(54,4,1,3), B(55,6,4,1)
+    };
+    static const struct { uint16_t x; uint8_t y, w; } shadows[] = {
+        S(1,0,4), S(0,2,1), S(1,3,3), S(4,5,1), S(0,6,4),
+        S(7,0,3), S(6,5,1), S(10,5,1), S(7,6,3),
+        S(12,5,1), S(16,5,1), S(13,6,3),
+        S(18,6,5),
+        S(25,0,4), S(25,3,3), S(24,6,1),
+        S(31,0,3), S(31,4,3), S(30,6,1), S(34,6,1),
+        S(36,6,5),
+        S(42,6,5),
+        S(49,0,4), S(48,5,1), S(49,6,4),
+        S(55,0,4), S(55,3,3), S(54,6,5)
+    };
+#undef S
+#undef B
+    for (uint8_t i = 0; i < sizeof strokes / sizeof strokes[0]; ++i)
+        rect(strokes[i].x, strokes[i].y, strokes[i].w, strokes[i].h, strokes[i].y < 35 ? IVORY : SUN);
+    for (uint8_t i = 0; i < sizeof shadows / sizeof shadows[0]; ++i) {
+        rect(shadows[i].x, shadows[i].y, shadows[i].w, 2, ORANGE);
+        rect(shadows[i].x, shadows[i].y + 2, shadows[i].w, 2, WINE);
     }
     center(160, 64, IVORY, "T H E   T I D E   B E L L");
     rect(40, 67, 38, 1, ROSE);
@@ -106,76 +165,95 @@ static void logo(void) {
 }
 
 static void beacon(void) {
-    /* Sky, sun, horizontal cloud banks and a broken reflection. */
+    /* Include the tips of stars up to three rows below the horizon. */
+    bool menu = game.scene == TITLE;
+    gfx_FillScreen(NIGHT);
+    stars(0, 79);
+    /* The title panel covers x=166..309 from y=84 through 209. Leave
+       its interior dark instead of painting the sky and water twice. */
     static const uint8_t bands[] = {BLUE, PLUM, DUSK, ROSE, PEACH};
-    for (uint8_t i = 0; i < 5; ++i) rect(0, 76 + 15 * i, 320, 15, bands[i]);
+    rect(0, 76, 320, 15, bands[0]);
+    for (uint8_t i = 1; i < 5; ++i) {
+        rect(0, 76 + 15 * i, menu ? 166 : 320, 15, bands[i]);
+        if (menu) rect(310, 76 + 15 * i, 10, 15, bands[i]);
+    }
     gfx_SetColor(SUN);
     gfx_FillCircle_NoClip(112, 142, 34);
     gfx_SetColor(IVORY);
     gfx_FillCircle_NoClip(112, 142, 30);
     rect(54, 124, 51, 2, ROSE);
     rect(37, 128, 50, 3, ROSE);
-    rect(126, 135, 51, 2, PEACH);
+    rect(126, 135, menu ? 40 : 51, 2, PEACH);
     rect(0, 139, 100, 3, PEACH);
-    rect(0, 151, 320, 66, SEA);
-    rect(0, 164, 320, 53, DEEP);
-    rect(0, 183, 320, 34, NIGHT);
+    rect(0, 151, menu ? 166 : 320, 13, SEA);
+    rect(0, 164, menu ? 166 : 320, 19, DEEP);
+    if (menu) {
+        rect(310, 151, 10, 13, SEA);
+        rect(310, 164, 10, 19, DEEP);
+    }
     uint8_t wave = 152, reflection = 81;
     for (uint8_t i = 0; i < 32; ++i) {
-        rect((i & 7) * 37, wave, 4 + (i & 15), 2, i & 1 ? SURF : DENIM);
+        if (!menu || (i & 7) < 5)
+            rect((i & 7) * 37, wave, 4 + (i & 15), 2, i & 1 ? SURF : DENIM);
         rect(reflection, 151 + i * 2, 37 - i, 2, i < 7 ? SUN : ROSE);
         wave += 13;
         if (wave >= 152 + 56) wave -= 56;
         reflection += 19;
         if (reflection >= 81 + 46) reflection -= 46;
     }
-    /* The leaning striped tower. */
-    for (uint8_t i = 0; i < 5; ++i) {
-        rect(37 - i, 106 + i * 10, 20 + i * 2, 10, INK);
-        rect(44 - i, 106 + i * 10, 10 + i * 2, 10, i & 1 ? WINE : HAZE);
-        rect(50 + i, 106 + i * 10, 5, 10, i & 1 ? RED : IVORY);
-    }
-    rect(36, 88, 22, 17, INK);
-    rect(38, 93, 18, 10, ORANGE);
-    rect(40, 95, 14, 6, SUN);
-    rect(32, 104, 30, 4, INK);
-    rect(33, 89, 28, 4, INK);
-    rect(41, 85, 12, 5, INK);
-    rect(46, 78, 2, 8, INK);
+    /* Fixed strokes of the tower and pier. Resolve the slant at compile
+       time instead of recomputing it on both title and ending screens. */
+#define TIER(i, shade, light) \
+    {37-(i),106+10*(i),20+2*(i),10,INK}, {44-(i),106+10*(i),10+2*(i),10,shade}, \
+    {50+(i),106+10*(i),5,10,light}
+#define LEDGE(i) {0,146+5*(i),61+7*(i),6,INK}, {52+7*(i),146+5*(i),9,2,PLUM}
+    static const struct { uint8_t x, y, w, h, color; } pier[] = {
+        TIER(0,HAZE,IVORY), TIER(1,WINE,RED), TIER(2,HAZE,IVORY),
+        TIER(3,WINE,RED), TIER(4,HAZE,IVORY),
+        {36,88,22,17,INK}, {38,93,18,10,ORANGE}, {40,95,14,6,SUN},
+        {32,104,30,4,INK}, {33,89,28,4,INK}, {41,85,12,5,INK}, {46,78,2,8,INK},
+        LEDGE(0), LEDGE(1), LEDGE(2), LEDGE(3), LEDGE(4),
+        {0,167,63,10,INK}, {0,185,131,5,INK}, {0,185,131,1,LILAC},
+        {8,181,5,36,INK}, {34,181,5,36,INK}, {60,181,5,36,INK},
+        {86,181,5,36,INK}, {112,181,5,36,INK}
+    };
+#undef LEDGE
+#undef TIER
+    for (uint8_t i = 0; i < sizeof pier / sizeof pier[0]; ++i)
+        rect(pier[i].x, pier[i].y, pier[i].w, pier[i].h, pier[i].color);
     star(47, 98, IVORY);
-    for (uint8_t i = 0; i < 5; ++i) {
-        rect(0, 146 + i * 5, 61 + i * 7, 6, INK);
-        rect(52 + i * 7, 146 + i * 5, 9, 2, PLUM);
-    }
-    rect(0, 167, 63, 10, INK);
-    rect(0, 185, 131, 5, INK);
-    rect(0, 185, 131, 1, LILAC);
-    for (uint8_t i = 8; i < 131; i += 26) rect(i, 181, 5, 36, INK);
     sprite(HERO, 75, 154, 2);
     star(111, 174, IVORY);
 }
 
-void draw_title(void) {
+/* Hints are immutable strings; no formatting, pixel reads or text copies. */
+static void hint(Menu *old, uint8_t y, uint8_t color, const char *s) {
+    bool title_hint = game.scene == TITLE;
+    if (game.redraw != FULL) {
+        if (old->hint == s) return;
+        if (title_hint) rect(171, y, 134, 8, NIGHT);
+        else rect(39, y, 242, 8, NIGHT);
+    }
+    old->hint = s;
+    center(title_hint ? 238 : 160, y, color, s);
+}
+
+void draw_title(Menu *old) {
     static const char *const entries[] = {"New Game", "Continue", "Options", "Credits", "Engine test"};
     _Static_assert(sizeof entries / sizeof entries[0] == TITLE_ROWS, "Missing title entry");
     if (game.redraw == FULL) {
-        night_sky();
         beacon();
         logo();
-        rect(166, 84, 144, 126, INK);
-        frame(168, 86, 140, 122, GOLD);
+        border(166, 84, 144, 126, 5, GOLD);
         footer("Arrows: move    2nd/ENTER: OK    CLEAR: exit");
+        rect(171, 89, 134, 2, NIGHT);
     }
-    rect(171, 89, 134, 116, NIGHT);
-    for (uint8_t i = 0; i < TITLE_ROWS; ++i) {
-        if (i == 1 && game.save_state < READY && game.row != 1)
-            text(199, 115, HAZE, entries[i]);
-        else option(177, 89 + 20 * i, 122, entries[i], game.row == i);
-    }
-    if (game.notice) center(238, 192, PEACH, game.notice);
-    else if (game.save_state == DAMAGED) center(238, 192, PEACH, "Save damaged");
-    else if (game.save_state == RECOVERED) center(238, 192, PEACH, "Backup found");
-    else center(238, 192, LILAC, "SoulFallCE  " SF_VERSION);
+    for (uint8_t i = 0; i < TITLE_ROWS; ++i)
+        option(177, 89 + 20 * i, 122, entries[i], i);
+    const char *notice = game.notice;
+    if (!notice && game.save_state == DAMAGED) notice = "Save damaged";
+    if (!notice && game.save_state == RECOVERED) notice = "Backup found";
+    hint(old, 192, notice ? PEACH : LILAC, notice ? notice : "SoulFallCE  " SF_VERSION);
 }
 
 void draw_settings(void) {
@@ -185,11 +263,11 @@ void draw_settings(void) {
         rect(33, 172, 254, 22, INK);
         center(160, 179, MINT, "Gentle: less damage, longer guard.");
         footer("2nd: change    DEL: back");
+        rect(62, 78, 196, 76, NIGHT);
     }
-    rect(62, 78, 196, 76, NIGHT);
-    option(62, 78, 196, (game.settings & INSTANT) ? "Text: instant" : "Text: normal", !game.row);
-    option(62, 106, 196, (game.settings & GENTLE) ? "Tide: gentle" : "Tide: standard", game.row == 1);
-    option(62, 134, 196, "Back", game.row == 2);
+    option(62, 78, 196, (game.settings & INSTANT) ? "Text: instant" : "Text: normal", 0);
+    option(62, 106, 196, (game.settings & GENTLE) ? "Tide: gentle" : "Tide: standard", 1);
+    option(62, 134, 196, "Back", 2);
 }
 
 void draw_credits(void) {
@@ -218,7 +296,6 @@ void draw_ending(void) {
         "Not one voice answers the morning.",
         "One by one, the boats come home."
     };
-    night_sky();
     beacon();
     heading(10, names[game.ending]);
     center(160, 37, IVORY, first[game.ending]);
@@ -241,48 +318,55 @@ void draw_ending(void) {
 
 void item_option(int x, uint8_t y, uint8_t id) {
     bool on = game.row == id;
-    option(x, y, 200, item_names[id], on);
+    if (!option(x, y, 200, item_names[id], id)) return;
     text(x + 166, y + 6, on ? INK : SUN, "x");
     gfx_PrintUInt(game.p.stock[id], 1);
 }
 
-void draw_pause(void) {
+void draw_pause(Menu *old) {
     bool field = game.resume == FIELD;
     if (game.redraw == FULL) {
         night_sky();
         heading(15, game.scene == LEAVE ? "LEAVE?" : game.scene == PACK ? "ITEMS" : "PAUSED");
-        rect(36, 44, 248, 159, INK);
-        frame(36, 44, 248, 159, DENIM);
+        border(36, 44, 248, 159, 3, DENIM);
         footer("2nd: choose    DEL: back");
+        rect(39, 47, 242, 1, INK);
+        rect(39, 198, 242, 2, INK);
     }
-    rect(39, 48, 242, 150, NIGHT);
     if (game.scene == LEAVE) {
-        center(160, 73, PEACH, "Unsaved progress will be lost.");
-        option(69, 104, 182, "Keep playing", !game.row);
-        option(69, 132, 182, "Go to title", game.row);
+        if (game.redraw == FULL) center(160, 73, PEACH, "Unsaved progress will be lost.");
+        option(69, 104, 182, "Keep playing", 0);
+        option(69, 132, 182, "Go to title", 1);
     } else if (game.scene == PACK) {
-        hp_meter(97, 65);
+        if (game.redraw == FULL || old->hp != game.p.hp) {
+            rect(97, 65, 128, 8, NIGHT);
+            hp_meter(97, 65);
+        }
         item_option(60, 97, BUN);
         item_option(60, 126, TEA);
-        center(160, 175, MINT, game.notice ? game.notice : "2nd to use an item");
+        hint(old, 175, MINT, game.notice ? game.notice : "2nd to use an item");
     } else if (!field) {
-        hp_meter(97, 75);
-        option(69, 104, 182, "Resume", !game.row);
-        option(69, 132, 182, "Go to title", game.row);
-        center(160, 174, LILAC, "Save while exploring.");
+        if (game.redraw == FULL) {
+            hp_meter(97, 75);
+            center(160, 174, LILAC, "Save while exploring.");
+        }
+        option(69, 104, 182, "Resume", 0);
+        option(69, 132, 182, "Go to title", 1);
     } else {
-        center(160, 55, MINT, rooms[game.p.room].name);
-        option(60, 71, 200, "Resume", !game.row);
-        option(60, 92, 200, "Items", game.row == 1);
-        option(60, 113, 200, charms[game.p.charm], game.row == 2);
-        option(60, 134, 200, "Save", game.row == 3);
-        option(60, 155, 200, "Go to title", game.row == 4);
-        const char *hint = objective();
-        if (game.row == 2) {
-            hint = game.p.letter == DELIVERED || (game.p.caches & BIT(GROTTO)) ?
-                   "2nd: switch charm" : "Find a charm to equip it.";
-        } else if (game.row == 3) hint = "Replaces last checkpoint";
-        else if (game.p.letter == CARRIED) hint = "Letter for Fen in Lamplow";
-        center(160, 183, game.notice ? SUN : LILAC, game.notice ? game.notice : hint);
+        if (game.redraw == FULL) center(160, 55, MINT, rooms[game.p.room].name);
+        option(60, 71, 200, "Resume", 0);
+        option(60, 92, 200, "Items", 1);
+        option(60, 113, 200, charms[game.p.charm], 2);
+        option(60, 134, 200, "Save", 3);
+        option(60, 155, 200, "Go to title", 4);
+        const char *msg = game.notice;
+        if (!msg) {
+            if (game.row == 2) {
+                msg = game.p.letter == DELIVERED || (game.p.caches & BIT(GROTTO)) ?
+                      "2nd: switch charm" : "Find a charm to equip it.";
+            } else if (game.row == 3) msg = "Replaces last checkpoint";
+            else msg = game.p.letter == CARRIED ? "Letter for Fen in Lamplow" : objective();
+        }
+        hint(old, 183, game.notice ? SUN : LILAC, msg);
     }
 }

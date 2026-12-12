@@ -1,10 +1,10 @@
 #include "ui.h"
 
 _Static_assert(sizeof(gfx_sprite_t) == 2, "GraphX sprite header must be two bytes");
-_Static_assert(sizeof(Battle) <= sizeof game.walking_patch, "Review the shared RAM budget");
+_Static_assert(DRAGON - CRAB + 1 == KEEPERS, "One portrait per keeper");
+_Static_assert(sizeof(Battle) + sizeof game.trail <= sizeof game.walking_patch, "Review the shared RAM budget");
 
 static uint8_t old_x, old_y, prompt;
-static bool new_prompt;
 
 typedef struct { uint8_t floor, seam, detail, edge; } Theme;
 static const Theme themes[] = {
@@ -15,31 +15,46 @@ static const Theme themes[] = {
 };
 
 static void ground(const Theme *t) {
-    gfx_FillScreen(t->edge);
+    gfx_FillScreen(t->floor);
+    /* Cover the exposed strips, not three nested solid fields. The HUD
+       and footer will overwrite 0..22 and 217..239 respectively. */
+    rect(0, 23, 320, 14, t->edge);
+    rect(0, 37, 28, 171, t->edge);
+    rect(292, 37, 28, 171, t->edge);
+    rect(0, 208, 320, 9, t->edge);
     /* Broken wavelets beyond the rim. */
-    uint8_t wave = 27;
+    uint8_t wave = 27, dx = 0;
     for (uint8_t i = 0; i < 32; ++i) {
-        int x = (i & 1 ? 292 : 3) + (i * 7 & 15);
-        rect(x, wave, 5 + (i & 7), 1, i & 2 ? SURF : DENIM);
+        unsigned x = (i & 1 ? 292u : 3u) + dx;
+        gfx_SetColor(i & 2 ? SURF : DENIM);
+        gfx_HorizLine_NoClip(x, wave, (uint8_t)(5 + (i & 7)));
+        dx = (dx + 7) & 15;
         wave += 19;
         if (wave >= 27 + 178) wave -= 178;
     }
-    rect(28, 37, 264, 171, INK);
-    rect(30, 38, 260, 166, t->seam);
-    rect(32, 40, 256, 160, t->floor);
+    frame(28, 37, 264, 171, INK);
+    frame(29, 37, 262, 170, INK);
+    rect(30, 204, 260, 3, INK);
+    frame(30, 38, 260, 166, t->seam);
+    frame(31, 38, 258, 165, t->seam);
+    rect(32, 200, 256, 3, t->seam);
     rect(32, 39, 256, 1, t->detail);
     if (game.p.room == QUAY || game.p.room == STAIR) {
         for (uint8_t y = 55; y < 200; y += 16) {
-            rect(32, y, 256, 1, t->seam);
-            rect(32, y + 1, 256, 1, t->detail);
-            for (int x = 48 + (y & 16); x < 288; x += 64) rect(x, y - 15, 1, 15, t->seam);
+            gfx_SetColor(t->detail);
+            gfx_HorizLine_NoClip(32, y + 1, 256);
+            gfx_SetColor(t->seam);
+            gfx_HorizLine_NoClip(32, y, 256);
+            for (unsigned x = 48 + (y & 16); x < 288; x += 64) gfx_VertLine_NoClip(x, y - 15, 15);
         }
     }
-    int x = 35;
+    unsigned x = 35;
     uint8_t y = 44;
-    for (uint8_t i = 0; i < 60; ++i) {
-        rect(x, y, 4, 1, i & 1 ? t->detail : t->seam);
-        if (!(i & 3)) rect(x + 5, y - 2, 2, 2, t->detail);
+    uint8_t detail = t->detail, seam = t->seam;
+    for (uint8_t i = 60; i; --i) {
+        gfx_SetColor(i & 1 ? detail : seam);
+        gfx_HorizLine_NoClip(x, y, 4);
+        if (!(i & 3)) rect((int)x + 5, y - 2, 2, 2, detail);
         x += 67;
         if (x >= 35 + 245) x -= 245;
         y += 37;
@@ -82,11 +97,13 @@ static void feature(const Stamp *s, uint8_t keeper) {
     int x = TILE_X(s) + 32, w = TILE_W(s);
     uint8_t y = TILE_Y(s) + 40, h = TILE_H(s);
     if (kind == WATER) {
-        rect(x, y, w, h, NIGHT);
-        rect(x + 1, y + 3, w - 2, h - 4, SEA);
+        frame(x, y, w, h, NIGHT);
+        rect(x + 1, y + 1, w - 2, 2, NIGHT);
+        rect(x + 1, y + 3, w - 2, h - 5, SEA);
         rect(x + 1, y + h - 2, w - 2, 2, SURF);
+        gfx_SetColor(MINT);
         for (uint8_t i = 6; i < h; i += 10) {
-            rect(x + ((i & 4) ? 2 : w - 11), y + i, 8, 1, MINT);
+            gfx_HorizLine_NoClip((unsigned)(x + ((i & 4) ? 2 : w - 11)), y + i, 8);
         }
     } else if (kind == HOUSE) {
         sprite(id, x, y - 3, 2);
@@ -133,12 +150,16 @@ void hp_meter(int x, uint8_t y) {
     gfx_PrintUInt(cap, 2);
 }
 
-static void field_footer(uint8_t tile) {
-    rect(0, 217, 320, 23, INK);
-    rect(0, 217, 320, 1, DENIM);
+enum { PROMPT_X = 10, PROMPT_W = 217 - PROMPT_X, PROMPT_Y = 225 };
+
+static void field_footer(uint8_t tile, bool full) {
+    if (full) {
+        rect(0, 218, 320, 22, INK);
+        rect(0, 217, 320, 1, DENIM);
+        text(217, 225, LILAC, "CLEAR: pause");
+    } else rect(PROMPT_X, PROMPT_Y, PROMPT_W, 8, INK);
     text(10, 225, tile ? SUN : IVORY, tile ? "2nd: " : "To do: ");
     gfx_PrintString(tile ? target_name(tile) : objective());
-    text(217, 225, LILAC, "CLEAR: pause");
 }
 
 static void draw_world(void) {
@@ -157,7 +178,8 @@ static void draw_world(void) {
     hp_meter(184, 8);
 }
 
-void draw_field(bool full) {
+bool draw_field(bool full) {
+    bool changed = false;
     gfx_sprite_t *underfoot = (gfx_sprite_t *)game.walking_patch;
     if (full) {
         draw_world();
@@ -168,19 +190,28 @@ void draw_field(bool full) {
     }
     old_x = game.p.x;
     old_y = game.p.y;
-    uint8_t next = nearby();
-    new_prompt = full || next != prompt;
-    if (new_prompt) field_footer(prompt = next);
     int x = old_x + 24;
     uint8_t y = old_y + 27;
-    gfx_GetSprite(underfoot, x, y);
+    /* A dialogue rebuild covers the entire footer and cannot start a
+       walk. Capture only for an actual, movable field. */
+    if (game.scene == FIELD) {
+        uint8_t next = nearby();
+        changed = full || next != prompt;
+        if (changed) field_footer(prompt = next, full);
+        gfx_GetSprite(underfoot, x, y);
+    }
     rect(x + 2, y + 15, 12, 3, INK);
     sprite(HERO, x, y + (((old_x + old_y) >> 3) & 1), 1);
+    return changed;
 }
 
-/* Both display pages start identical. After a swap only the union of the
-   old and new walker bounds (a 2 px step), and any new prompt, need syncing. */
-void sync_walk(void) {
+void sync_walk(bool changed) {
+    /* Union of the old and new walker bounds for a two-pixel step. */
     gfx_BlitRectangle(gfx_screen, old_x + 22, old_y + 25, PATCH_W + 4, PATCH_H + 4);
-    if (new_prompt) gfx_BlitLines(gfx_screen, 217, 23);
+    if (changed) gfx_BlitRectangle(gfx_screen, PROMPT_X, PROMPT_Y, PROMPT_W, 8);
+}
+
+bool stable_field(void) {
+    /* A spring, chest or chime can change the field behind its text. */
+    return prompt < SPRING || prompt > FLOWER;
 }

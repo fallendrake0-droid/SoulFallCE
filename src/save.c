@@ -1,4 +1,5 @@
 #include <fileioc.h>
+#include <stddef.h>
 #include <string.h>
 #include "save.h"
 
@@ -10,6 +11,16 @@ enum { FORMAT = 1, SEQUENCE = 3, PAYLOAD = 4, CRC = 16, RECORD = 18 };
    cannot safely decide which one to truncate. */
 enum { READ_FAILED = 255 };
 typedef struct { uint8_t data[RECORD]; } Slot;
+
+/* Format 1 stores the twelve byte-sized Player fields in declaration
+   order. Detect padding or a layout change before copying that payload. */
+_Static_assert(sizeof(Player) == CRC - PAYLOAD && offsetof(Player, room) == 0 &&
+               offsetof(Player, x) == 1 && offsetof(Player, y) == 2 && offsetof(Player, hp) == 3 &&
+               offsetof(Player, stock) == 4 && BUN == 0 && TEA == 1 && ITEMS == 2 &&
+               offsetof(Player, cleared) == 6 &&
+               offsetof(Player, spared) == 7 && offsetof(Player, caches) == 8 &&
+               offsetof(Player, letter) == 9 && offsetof(Player, tune) == 10 &&
+               offsetof(Player, charm) == 11, "Save format 1 layout changed");
 
 static uint16_t checksum(const uint8_t *s) {
     uint16_t crc = 0xffff;
@@ -23,20 +34,14 @@ static uint16_t checksum(const uint8_t *s) {
 
 static void encode(uint8_t *d, const Player *p, uint8_t serial) {
     d[0] = 'S'; d[1] = 'F'; d[2] = FORMAT; d[3] = serial;
-    d[4] = p->room; d[5] = p->x; d[6] = p->y; d[7] = p->hp;
-    d[8] = p->stock[BUN]; d[9] = p->stock[TEA];
-    d[10] = p->cleared; d[11] = p->spared; d[12] = p->caches;
-    d[13] = p->letter; d[14] = p->tune; d[15] = p->charm;
+    memcpy(d + PAYLOAD, p, sizeof *p);
     uint16_t crc = checksum(d);
     d[CRC] = (uint8_t)crc;
     d[CRC + 1] = crc >> 8;
 }
 
 static void decode(Player *p, const uint8_t *d) {
-    p->room = d[4]; p->x = d[5]; p->y = d[6]; p->hp = d[7];
-    p->stock[BUN] = d[8]; p->stock[TEA] = d[9];
-    p->cleared = d[10]; p->spared = d[11]; p->caches = d[12];
-    p->letter = d[13]; p->tune = d[14]; p->charm = d[15];
+    memcpy(p, d + PAYLOAD, sizeof *p);
 }
 
 static bool valid(const Player *p) {

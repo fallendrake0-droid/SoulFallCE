@@ -94,9 +94,10 @@ bool soul_step(uint8_t keys) {
         if (!(beat & mask)) volley(s, beat);
     }
     /* Dense prefix: removing an out-of-bounds shot costs one four-byte
-       replacement. Process that replacement before advancing the index. */
-    for (uint8_t i = 0; i < s->count;) {
-        Shot *p = &s->shots[i];
+       replacement. Process each original shot once, only advancing p
+       for survivors: the replacement is itself an unprocessed shot. */
+    Shot *p = s->shots;
+    for (uint8_t left = s->count; left; --left) {
         p->x += p->dx;
         p->y += p->dy;
         if (p->x < 3 || p->x >= ARENA_W - 3 || p->y < 3 || p->y >= ARENA_H - 3) {
@@ -108,7 +109,7 @@ bool soul_step(uint8_t keys) {
             game.p.hp = game.p.hp > s->power ? game.p.hp - s->power : 0;
             s->guard = GUARD_TICKS;
         }
-        ++i;
+        ++p;
     }
     if (++s->tick >= s->limit || !game.p.hp) {
         s->count = 0;
