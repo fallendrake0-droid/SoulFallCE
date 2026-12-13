@@ -65,6 +65,17 @@ bool atlas_link(const Player *p, uint8_t room, uint8_t dir,
                 uint8_t *peer, bool *locked_passage);
 uint8_t atlas_keeper(const Player *p, uint8_t room);
 bool world_exit_locked(uint8_t room, uint8_t dir, const Player *p);
+
+/* Field journal (Phase 7): pure views over the authoritative Player
+   bytes. They never modify the player, never allocate and never keep a
+   progress copy of their own. Unknown inputs fail safely. */
+enum JournalKeeperState {
+    JOURNAL_UNKNOWN, JOURNAL_UNRESOLVED, JOURNAL_DEFEATED, JOURNAL_SPARED
+};
+/* Spared implies cleared, so the spared test comes first. */
+uint8_t journal_keeper_state(const Player *player, uint8_t keeper);
+/* Popcount of the player's cache bits restricted to CACHE_ROOMS. */
+uint8_t journal_cache_count(const Player *player);
 void world_step(uint8_t keys, uint8_t press);
 uint8_t nearby(void);
 const char *target_name(uint8_t tile);

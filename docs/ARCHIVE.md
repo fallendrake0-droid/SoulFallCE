@@ -1,4 +1,4 @@
-# The ending archive (SoulFallCE 6.2)
+# The ending archive (introduced in SoulFallCE 6.2, unchanged in 7.2)
 
 SoulFallCE remembers which of the four endings you have seen across
 **new games, restarts and checkpoint loads**. The archive is a separate

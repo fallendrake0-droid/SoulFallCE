@@ -196,6 +196,176 @@ static void gallery_test(void) {
     puts("ok: six-row title, gallery locks and notices, archived view read-only, fail-closed cursors");
 }
 
+/* Phase 7: the Field Journal route (pause -> map -> journal -> back),
+   its fail-closed scene guards, the pure progress helpers, and the
+   read-only promise: every byte of Player, all pause targets and the
+   ending archive survive the round trip untouched. */
+static void journal_test(void) {
+    Input quiet = {0};
+    game_init();
+    new_game();
+    Player untouched = game.p;
+    assert(JOURNAL + 1 == EXIT);
+
+    /* The map opens only from the field pause menu, row 1. */
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.row == 0 && game.resume == FIELD);
+    tap(DOWN);
+    assert(game.row == 1);
+    tap(OK);
+    assert(game.scene == ATLAS);
+
+    /* 2nd/ENTER on the map opens the journal; DEL returns to the map
+       with neither the Player nor the resume targets touched. */
+    uint8_t resume = game.resume, resume_row = game.resume_row;
+    tap(OK);
+    assert(game.scene == JOURNAL && game.row == 0);
+    assert(game.resume == resume && game.resume_row == resume_row);
+    assert(!memcmp(&untouched, &game.p, sizeof untouched));
+    tap(BACK);
+    assert(game.scene == ATLAS);
+
+    /* CLEAR also closes the journal, back to the map. */
+    tap(OK);
+    assert(game.scene == JOURNAL);
+    tap(CLEAR);
+    assert(game.scene == ATLAS);
+
+    /* DEL and CLEAR from the map both return to the pause menu with
+       the Map row still selected. */
+    tap(BACK);
+    assert(game.scene == PAUSED && game.row == 1);
+    tap(OK);
+    assert(game.scene == ATLAS);
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.row == 1);
+
+    /* Resume keeps its semantics: UP then 2nd continues the adventure. */
+    tap(UP);
+    assert(game.row == 0);
+    tap(OK);
+    assert(game.scene == FIELD && game.resume == FIELD && game.resume_row == 0);
+
+    /* Repeated open/close cycles change no progress at all. */
+    for (int i = 0; i < 3; ++i) {
+        tap(CLEAR); tap(DOWN); tap(OK); /* pause -> map */
+        tap(OK);                        /* journal */
+        tap(BACK);                      /* map */
+        tap(BACK);                      /* pause, Map row */
+        tap(UP); tap(OK);               /* resume */
+        assert(game.scene == FIELD);
+        assert(!memcmp(&untouched, &game.p, sizeof untouched));
+    }
+
+    /* The journal never touches the ending archive. */
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = BIT(CHORUS);
+    tap(CLEAR); tap(DOWN); tap(OK); tap(OK);
+    assert(game.scene == JOURNAL);
+    tap(BACK); tap(BACK); tap(UP); tap(OK);
+    assert(game.scene == FIELD);
+    assert(game.archive_status == ARCHIVE_READY && game.archive_mask == BIT(CHORUS));
+
+    /* A journal with an empty archive opens all the same. */
+    game.archive_status = ARCHIVE_MISSING;
+    game.archive_mask = 0;
+    tap(CLEAR); tap(DOWN); tap(OK); tap(OK);
+    assert(game.scene == JOURNAL && game.archive_status == ARCHIVE_MISSING);
+    tap(BACK); tap(BACK); tap(UP); tap(OK);
+    assert(game.scene == FIELD);
+
+    /* Scene guards: no route from the title, dialogue pause, battle
+       pause or engine-test pause can reach the journal, and a bad
+       journal cursor fails closed. */
+    game_init();
+    step(ENTER); /* title, resume chain cleared at title entry */
+    assert(game.scene == TITLE && game.resume == BOOT);
+    game.scene = JOURNAL;
+    game.row = 0;
+    assert(!game_step(&quiet) && game.scene == EXIT);
+
+    game_init();
+    new_game();
+    game.resume = TALK;
+    game.scene = JOURNAL;
+    assert(!game_step(&quiet) && game.scene == EXIT);
+
+    game_init();
+    new_game();
+    game.resume = COMMAND;
+    game.scene = JOURNAL;
+    assert(!game_step(&quiet) && game.scene == EXIT);
+
+    game_init();
+    new_game();
+    game.resume = TEST;
+    game.scene = JOURNAL;
+    assert(!game_step(&quiet) && game.scene == EXIT);
+
+    game_init();
+    new_game();
+    game.scene = JOURNAL;
+    game.row = 1;
+    assert(!game_step(&quiet) && game.scene == EXIT);
+
+    /* Returning to the title ends the pause chain, so a stale field
+       resume can never resurrect the journal from the title. */
+    game_init();
+    new_game();
+    tap(CLEAR);
+    assert(game.resume == FIELD);
+    for (int i = 0; i < 5; ++i) tap(DOWN);
+    assert(game.row == 5);
+    tap(OK);
+    assert(game.scene == LEAVE);
+    tap(DOWN); tap(OK);
+    assert(game.scene == TITLE && game.resume == BOOT);
+    game.scene = JOURNAL;
+    game.row = 0;
+    assert(!game_step(&quiet) && game.scene == EXIT);
+
+    /* Pure helpers: keeper states agree with cleared/spared, and the
+       spared test wins because a spared keeper is also cleared. */
+    Player p;
+    memset(&p, 0, sizeof p);
+    assert(journal_keeper_state(&p, CLACK) == JOURNAL_UNRESOLVED);
+    p.cleared = BIT(CLACK);
+    assert(journal_keeper_state(&p, CLACK) == JOURNAL_DEFEATED);
+    p.spared = BIT(CLACK);
+    assert(journal_keeper_state(&p, CLACK) == JOURNAL_SPARED);
+    p.cleared = 0;
+    p.spared = ALL_KEEPERS;
+    for (uint8_t k = 0; k < KEEPERS; ++k)
+        assert(journal_keeper_state(&p, k) == JOURNAL_SPARED);
+    p.spared = 0;
+    p.cleared = ALL_KEEPERS | 0xe0; /* invalid extra bits are ignored. */
+    for (uint8_t k = 0; k < KEEPERS; ++k)
+        assert(journal_keeper_state(&p, k) == JOURNAL_DEFEATED);
+    assert(journal_keeper_state(&p, KEEPERS) == JOURNAL_UNKNOWN);
+    assert(journal_keeper_state(&p, UINT8_MAX) == JOURNAL_UNKNOWN);
+    assert(journal_keeper_state(NULL, CLACK) == JOURNAL_UNKNOWN);
+    assert(journal_cache_count(NULL) == 0);
+
+    /* All 16 cache combinations, first clean and then with every
+       invalid extra bit set: only CACHE_ROOMS may count. */
+    static const uint8_t cache_rooms[4] = {BEACH, LOCKS, GROTTO, STAIR};
+    for (uint8_t m = 0; m < 16; ++m) {
+        uint8_t bits = 0, expect = 0;
+        for (uint8_t i = 0; i < 4; ++i)
+            if (m & (1u << i)) {
+                bits |= (uint8_t)BIT(cache_rooms[i]);
+                ++expect;
+            }
+        p.caches = bits;
+        assert(journal_cache_count(&p) == expect);
+        p.caches = (uint8_t)(bits | 0xcc); /* bits 2,3,6,7: not caches */
+        assert(journal_cache_count(&p) == expect);
+    }
+
+    game_init();
+    puts("ok: journal route, scene guards, helpers and read-only progress");
+}
+
 static void text_limits(void) {
     /* Exercise the byte counters without drawing a deliberately oversized
        test string. Real pages are hand-broken to fit the three-line box. */
@@ -866,6 +1036,7 @@ int main(void) {
     test_archive();
     test_engine();
     gallery_test();
+    journal_test();
     menus();
     text_limits();
     geometry();

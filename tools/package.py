@@ -56,6 +56,7 @@ def main():
     files["docs/MOVEMENT.md"] = Path("docs/MOVEMENT.md").read_bytes()
     files["docs/MAP.md"] = Path("docs/MAP.md").read_bytes()
     files["docs/ARCHIVE.md"] = Path("docs/ARCHIVE.md").read_bytes()
+    files["docs/JOURNAL.md"] = Path("docs/JOURNAL.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

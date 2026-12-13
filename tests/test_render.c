@@ -370,6 +370,192 @@ static void atlas_view(void) {
     puts("ok: world map pixels, connection colours, keeper lights, objective and return");
 }
 
+/* Phase 7: the Field Journal on the real renderer. The route from the
+   field pause through the map, every derived value in both columns,
+   exact-string letter/chime/cache probes, column bounds, the map
+   footer's new control, and a byte-identical map after the round trip. */
+static void journal_view(void) {
+    static uint8_t map_pixels[PIXELS];
+    static uint8_t snap[PIXELS];
+    start();
+    press(0); /* boot -> title */
+    new_game();
+    Player original = game.p;
+    paint();
+    press(CLEAR);      /* pause */
+    press(DOWN);       /* Map row */
+    press(OK);         /* world map */
+    assert(game.scene == ATLAS);
+    /* The map footer advertises the journal control. */
+    int fw = (int)gfx_GetStringWidth("2nd: journal    DEL or CLEAR: pause");
+    assert(box_count(FOAM, 160 - fw / 2, 224, 160 - fw / 2 + fw, 232) > 40);
+    memcpy(map_pixels, lcd, PIXELS);
+
+    press(OK);         /* field journal */
+    assert(game.scene == JOURNAL);
+    assert(game.redraw == FULL);
+    /* Header, panel and footer. */
+    assert(box_count(SUN, 70, 15, 250, 32) > 40);          /* FIELD JOURNAL */
+    assert(box_count(DENIM, 36, 44, 284, 45) == 248);      /* panel border */
+    int jw = (int)gfx_GetStringWidth("DEL or CLEAR: return to map");
+    assert(box_count(FOAM, 160 - jw / 2, 224, 160 - jw / 2 + jw, 232) > 40);
+    /* Current room and live objective near the top. */
+    assert(box_count(SUN, 112, 52, 208, 60) > 40);         /* Wreck Beach */
+    assert(box_count(MINT, 100, 64, 220, 72) > 60);        /* East to the locks */
+    /* Fresh game: letter not carried, 0/3 chimes, 0/4 caches, both
+       charms locked, no charm, empty pack, full HP. */
+    assert(box_count(LILAC, 44, 78, 100, 86) > 30);        /* Letter label */
+    int lw = (int)gfx_GetStringWidth("Not carried");
+    assert(box_count(IVORY, 104, 78, 104 + lw, 86) > 40);  /* exact word */
+    assert(box_count(IVORY, 104 + lw, 78, 193, 86) == 0);  /* and no more */
+    assert(box_count(IVORY, 104, 88, 132, 96) > 15);       /* 0/3 */
+    assert(box_count(IVORY, 104, 98, 132, 106) > 15);      /* 0/4 */
+    static const uint8_t crows[4] = {108, 118, 128, 138};
+    for (unsigned i = 0; i < 4; ++i) {
+        assert(box_count(IVORY, 44, crows[i], 100, crows[i] + 8) > 20);
+        assert(box_count(WINE, 104, crows[i], 170, crows[i] + 8) > 20);
+    }
+    assert(box_count(WINE, 104, 148, 170, 156) > 20);      /* Shell locked */
+    assert(box_count(WINE, 104, 158, 170, 166) > 20);      /* Lens locked */
+    assert(box_count(IVORY, 104, 168, 140, 176) > 20);     /* Charm: None */
+    assert(box_count(IVORY, 104, 178, 180, 186) > 40);     /* bun 0 tea 0 */
+    assert(box_count(IVORY, 104, 188, 150, 196) > 30);     /* 20/20 */
+    /* All five keepers unresolved. */
+    static const uint8_t krows[5] = {78, 94, 110, 126, 142};
+    for (unsigned k = 0; k < 5; ++k) {
+        assert(box_count(IVORY, 196, krows[k], 245, krows[k] + 8) > 25);
+        assert(box_count(WINE, 200, krows[k] + 8, 278, krows[k] + 16) > 25);
+    }
+    /* Column gutter and bounds: no value text crosses into the right
+       column, no keeper text reaches the border, no line runs below
+       the panel, and the in-panel star suppression keeps the quiet
+       rows truly quiet. */
+    assert(box_count(IVORY, 193, 78, 196, 196) == 0);
+    assert(box_count(LILAC, 193, 78, 196, 196) == 0);
+    assert(box_count(WINE, 281, 44, 284, 203) == 0);
+    assert(box_count(IVORY, 281, 44, 284, 203) == 0);
+    assert(box_count(IVORY, 44, 196, 276, 198) == 0);
+    assert(box_count(LILAC, 36, 196, 284, 198) == 0);
+    assert(box_count(DENIM, 40, 196, 280, 198) == 0);
+    assert(box_count(IVORY, 196, 158, 280, 196) == 0);
+
+    /* An idle journal frame redraws nothing at all. */
+    press(0);
+    assert(game.scene == JOURNAL && game.redraw == STILL);
+
+    /* Letter: exact word, tail cleared, across all three states. */
+    game.p.letter = CARRIED;
+    game.redraw = FULL;
+    paint();
+    int cw = (int)gfx_GetStringWidth("Carried");
+    assert(box_count(IVORY, 104, 78, 104 + cw, 86) > 40);
+    assert(box_count(IVORY, 104 + cw, 78, 193, 86) == 0);
+    game.p.letter = DELIVERED;
+    game.redraw = FULL;
+    paint();
+    int dw = (int)gfx_GetStringWidth("Delivered");
+    assert(box_count(IVORY, 104, 78, 104 + dw, 86) > 40);
+    assert(box_count(IVORY, 104 + dw, 78, 193, 86) == 0);
+    /* A delivered letter also unlocks Shell. */
+    assert(box_count(MINT, 104, 148, 170, 156) > 20);
+
+    /* Chimes: all four values, each repaint changing the value row. */
+    memcpy(snap, lcd, PIXELS);
+    for (uint8_t t = 1; t <= 3; ++t) {
+        game.p.tune = t;
+        game.redraw = FULL;
+        paint();
+        assert(memcmp(snap + 88 * GFX_LCD_WIDTH, lcd + 88 * GFX_LCD_WIDTH,
+                      8 * GFX_LCD_WIDTH));
+        memcpy(snap, lcd, PIXELS);
+    }
+    int tw = (int)gfx_GetStringWidth("3/3");
+    assert(box_count(IVORY, 104, 88, 104 + tw, 96) > 15);
+    assert(box_count(IVORY, 104 + tw, 88, 193, 96) == 0);
+    game.p.tune = 0;
+
+    /* Caches: every one of the 16 combinations shows the right found
+       or missing word on each of the four location lines. */
+    static const uint8_t cache_rooms[4] = {BEACH, LOCKS, GROTTO, STAIR};
+    for (uint8_t m = 0; m < 16; ++m) {
+        uint8_t bits = 0;
+        for (uint8_t i = 0; i < 4; ++i)
+            if (m & (1u << i)) bits |= (uint8_t)BIT(cache_rooms[i]);
+        game.p.caches = bits;
+        game.redraw = FULL;
+        paint();
+        for (unsigned i = 0; i < 4; ++i) {
+            bool found = (m & (1u << i)) != 0;
+            assert(box_count(found ? MINT : WINE, 104, crows[i], 170,
+                             crows[i] + 8) > 20);
+            assert(box_count(found ? WINE : MINT, 104, crows[i], 170,
+                             crows[i] + 8) == 0);
+        }
+        assert(box_count(IVORY, 104, 98, 132, 106) > 15); /* n/4 total */
+    }
+
+    /* Lens unlocks with the Ink Grotto cache; equipped shows in gold. */
+    game.p.caches = BIT(GROTTO);
+    game.redraw = FULL;
+    paint();
+    assert(box_count(MINT, 104, 158, 170, 166) > 20);      /* Lens unlocked */
+    game.p.charm = LENS;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(GOLD, 104, 168, 140, 176) > 20);      /* Charm: Lens */
+    assert(box_count(IVORY, 104, 168, 140, 176) == 0);
+    game.p.charm = NONE;
+
+    /* Inventory and HP track the live player. */
+    game.p.stock[BUN] = 3;
+    game.p.stock[TEA] = 2;
+    game.p.hp = 17;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(IVORY, 104, 178, 180, 186) > 40);
+    assert(box_count(IVORY, 104, 188, 150, 196) > 30);
+
+    /* Keeper states: defeated in gold, spared in mint, never a fourth
+       state and never a stale colour underneath. */
+    game.p.cleared = ALL_KEEPERS;
+    game.redraw = FULL;
+    paint();
+    for (unsigned k = 0; k < 5; ++k) {
+        assert(box_count(GOLD, 200, krows[k] + 8, 278, krows[k] + 16) > 25);
+        assert(box_count(WINE, 200, krows[k] + 8, 278, krows[k] + 16) == 0);
+    }
+    game.p.spared = ALL_KEEPERS;
+    game.redraw = FULL;
+    paint();
+    for (unsigned k = 0; k < 5; ++k) {
+        assert(box_count(MINT, 200, krows[k] + 8, 278, krows[k] + 16) > 25);
+        assert(box_count(GOLD, 200, krows[k] + 8, 278, krows[k] + 16) == 0);
+    }
+
+    /* Reopening after progress changes shows the fresh objective too. */
+    game.p.room = CROWN;
+    game.p.cleared = ALL_KEEPERS | BIT(VESPER);
+    game.redraw = FULL;
+    paint();
+    assert(box_count(SUN, 130, 52, 195, 60) > 30);         /* Bell Crown */
+    assert(box_count(MINT, 110, 64, 215, 72) > 60);        /* Touch the Bell */
+
+    /* Back to the map: with the live state restored to what the map
+       first saw, the repaint must be byte-identical, so the journal
+       left no ghost pixels behind. */
+    game.p = original;
+    press(BACK);
+    assert(game.scene == ATLAS);
+    assert(!memcmp(map_pixels, lcd, PIXELS));
+    /* And out to the pause menu, then resume the field. */
+    press(BACK);
+    assert(game.scene == PAUSED && game.row == 1);
+    press(UP); press(OK);
+    assert(game.scene == FIELD);
+    compare();
+    puts("ok: journal route, columns, derived values, bounds and map return");
+}
+
 static void walking(void) {
     start();
     new_game();
@@ -572,6 +758,7 @@ int main(void) {
     menus();
     gallery_view();
     atlas_view();
+    journal_view();
     walking();
     faces();
     dialogue();

@@ -1,6 +1,6 @@
-# Building SoulFallCE 6.2
+# Building SoulFallCE 7.2
 
-This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-6.2.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 4 movement report](MOVEMENT.md), [Phase 3 renderer report](GRAPHICS.md) and [engine notes](ENGINE.md) record the build environment, tests and limits of the measurements.
+This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-7.2.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 4 movement report](MOVEMENT.md), [Phase 3 renderer report](GRAPHICS.md) and [engine notes](ENGINE.md) record the build environment, tests and limits of the measurements.
 
 ## Install CEdev on Debian Linux
 
@@ -43,9 +43,9 @@ Expect `v13.0`, the corresponding `CEdev` root and `meta/makefile.mk`, and Clang
 Use the checkout containing `Makefile`, `VERSION`, `src/` and `tools/`. If you downloaded the ZIP instead, run the following from the directory containing it:
 
 ```sh
-unzip SoulFallCE-6.2.zip -d SoulFallCE-6.2
-(cd SoulFallCE-6.2 && sha256sum -c SHA256SUMS)
-cd SoulFallCE-6.2/source
+unzip SoulFallCE-7.2.zip -d SoulFallCE-7.2
+(cd SoulFallCE-7.2 && sha256sum -c SHA256SUMS)
+cd SoulFallCE-7.2/source
 ```
 
 From either source root, run:
@@ -70,7 +70,7 @@ sha256sum bin/SOULFALLCE.8xp bin/debug/SOULFALLCE.8xp
 | `make test` / `make check` | GCC host assertions with AddressSanitizer and UndefinedBehaviorSanitizer. No CEdev, calculator or ROM required. |
 | `make test-rom` | Builds and verifies release first, then runs CEdev's CEmu autotester with your own ROM (below). This was the `test` target in 1.1. |
 
-`clean` also works without CEdev. `make test` runs the runtime and game logic in `build/check`. Only the host compiler sees `tests/fakes/` (clock, KeypadC, FileIOC and GraphX) and the rendering hooks in `tests/test_engine.c`. The 28 groups cover lifecycle and failure paths, scan and draw counts, all pairs of nine-key snapshots, wraparound, pacing, test and adventure pause/resume, invalid cursors and scene data, menus, dialogue, movement, the full four-direction facing and walk-cycle suite, seven dodge patterns, all four endings, damaged or interrupted saves, the ending-archive integrity and recovery paths (both AppVars, CRC and sequence validation, ambiguous orderings, every I/O failure), the six-row title and Endings gallery behaviour, and — in `build/check-render` — renderer damage tracking, NoClip bounds, the original palette, all 25 in-image sprites (18 original plus the seven directional hero frames), both arena actor sprites, the gallery and archived-ending views and 2,256 cold paints compared against incremental draws. It does not execute the CE rasterizer, the physical keypad, TI-OS or USB.
+`clean` also works without CEdev. `make test` runs the runtime and game logic in `build/check`. Only the host compiler sees `tests/fakes/` (clock, KeypadC, FileIOC and GraphX) and the rendering hooks in `tests/test_engine.c`. The 30 groups cover lifecycle and failure paths, scan and draw counts, all pairs of nine-key snapshots, wraparound, pacing, test and adventure pause/resume, invalid cursors and scene data, menus, dialogue, movement, the full four-direction facing and walk-cycle suite, seven dodge patterns, all four endings, damaged or interrupted saves, the ending-archive integrity and recovery paths (both AppVars, CRC and sequence validation, ambiguous orderings, every I/O failure), the six-row title and Endings gallery behaviour, the Field Journal route, its scene guards and pure progress helpers (all 16 cache combinations, every keeper state, byte-for-byte Player preservation), and — in `build/check-render` — renderer damage tracking, NoClip bounds, the original palette, all 25 in-image sprites (18 original plus the seven directional hero frames), both arena actor sprites, the gallery, archived-ending and journal views and 2,293 cold paints compared against incremental draws. It does not execute the CE rasterizer, the physical keypad, TI-OS or USB.
 
 **Why two names?** CEdev's `TARGET8XP` sets the computer file name. Its `NAME` supplies `convbin -n`: TI variable names have only eight bytes, so the converter rejects a ten-character name. Both builds include the icon and appear as `SOULFALL` on the device. The raw image and map retain the SDK's `SOULFALL` base name. Only transfer **one** `.8xp` and the four AppVars. `.bin` is the linker image; `.map` lists hexadecimal section sizes and symbols. CEdev v13 uses `-g0` even for debug, so do not expect source-level stepping from `.debug`.
 
@@ -97,7 +97,7 @@ For the standard 30 Hz build expect **21,312 B** release and **40,149 B** debug.
 Use a fresh dump of your **own TI-84 Plus CE with OS 5.3.6.0022**. No ROM or saved emulator state is included. Start with no `SFCEVA` or `SFCEVB`. From a checkout:
 
 ```sh
-unzip -o release/SoulFallCE-6.2.zip 'libraries/*' -d build
+unzip -o release/SoulFallCE-7.2.zip 'libraries/*' -d build
 unset AUTOTESTER_LIBS_GROUP
 export AUTOTESTER_LIBS_DIR="$PWD/build/libraries"
 export AUTOTESTER_ROM="/absolute/path/to/your/calculator.rom"
@@ -116,8 +116,8 @@ Use the ZIP's `libraries/` directory or the extracted folder containing the indi
 
 ```sh
 make clean && make test && make
-unzip -o release/SoulFallCE-6.2.zip 'libraries/*' -d build
-python3 tools/package.py build/libraries bin/SoulFallCE-6.2.zip
+unzip -o release/SoulFallCE-7.2.zip 'libraries/*' -d build
+python3 tools/package.py build/libraries bin/SoulFallCE-7.2.zip
 unzip -t bin/SoulFallCE-5.2.zip
 ```
 

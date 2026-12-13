@@ -84,8 +84,10 @@ static void stars(uint8_t first, uint8_t limit) {
        bug: "unable to legalize instruction ... G_AND (s20)"). */
     bool atlas = game.scene == ATLAS;
     bool gallery = game.scene == GALLERY;
+    bool journal = game.scene == JOURNAL;
     bool menu = (game.scene == PAUSED && game.resume != TEST) || game.scene == PACK ||
                 game.scene == LEAVE || atlas || gallery;
+    menu = menu || journal;
     /* Additive steps instead of two integer divides per star. */
     int x = 6;
     uint8_t y = 8;
@@ -465,7 +467,7 @@ void draw_atlas(Menu *old) {
     border(36, 44, 248, 159, 3, DENIM);
     rect(39, 47, 242, 1, INK);
     rect(39, 198, 242, 2, INK);
-    footer("DEL or CLEAR: back to pause");
+    footer("2nd: journal    DEL or CLEAR: pause");
     /* The full current room name, always visible above the map. */
     center(160, 52, SUN, rooms[game.p.room].name);
 
@@ -504,4 +506,81 @@ void draw_atlas(Menu *old) {
                  state == ATLAS_SPARED ? MINT : state == ATLAS_BEATEN ? SUN : WINE);
     }
     center(160, 180, MINT, objective());
+}
+
+/* The Field Journal: a read-only overview of the live adventure, drawn
+   from the Player bytes and the world tables only when the screen is
+   opened. Nothing is stored, so DEL or CLEAR can simply repaint the
+   map. Story progress fills the left column, the five keepers the
+   right; every value is computed here, never kept in sync. */
+void draw_journal(void) {
+    if (game.redraw != FULL) return;
+    static const char *const letters[] = {"Not carried", "Carried", "Delivered"};
+    static const char *const chimes[] = {"0/3", "1/3", "2/3", "3/3"};
+    static const char *const totals[] = {"0/4", "1/4", "2/4", "3/4", "4/4"};
+    static const char *const kstates[] = {"", "Unresolved", "Defeated", "Spared"};
+    static const uint8_t kcolors[] = {IVORY, WINE, GOLD, MINT};
+    static const uint8_t krows[KEEPERS] = {78, 94, 110, 126, 142};
+    night_sky();
+    heading(15, "FIELD JOURNAL");
+    border(36, 44, 248, 159, 3, DENIM);
+    rect(39, 47, 242, 1, INK);
+    rect(39, 198, 242, 2, INK);
+    footer("DEL or CLEAR: return to map");
+    center(160, 52, SUN, rooms[game.p.room].name);
+    center(160, 64, MINT, objective());
+
+    /* Left column: label at x44, value at x104, ten pixels apart. */
+    uint8_t y = 78;
+    text(44, y, LILAC, "Letter");
+    text(104, y, IVORY, game.p.letter <= DELIVERED ? letters[game.p.letter]
+                                                      : letters[UNSENT]);
+    y += 10;
+    text(44, y, LILAC, "Chimes");
+    text(104, y, IVORY, chimes[game.p.tune > 3 ? 3 : game.p.tune]);
+    y += 10;
+    text(44, y, LILAC, "Caches");
+    text(104, y, IVORY, totals[journal_cache_count(&game.p)]);
+    /* One line per cache room, taken from CACHE_ROOMS itself. */
+    for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
+        if (!(CACHE_ROOMS & BIT(r))) continue;
+        y += 10;
+        bool found = (game.p.caches & BIT(r)) != 0;
+        text(44, y, IVORY, atlas_labels[r]);
+        text(104, y, found ? MINT : WINE, found ? "found" : "missing");
+    }
+    y += 10;
+    text(44, y, LILAC, "Shell");
+    text(104, y, game.p.letter == DELIVERED ? MINT : WINE,
+         game.p.letter == DELIVERED ? "unlocked" : "locked");
+    y += 10;
+    bool lens = (game.p.caches & BIT(GROTTO)) != 0;
+    text(44, y, LILAC, "Lens");
+    text(104, y, lens ? MINT : WINE, lens ? "unlocked" : "locked");
+    y += 10;
+    bool worn = game.p.charm == SHELL || game.p.charm == LENS;
+    text(44, y, LILAC, "Charm");
+    text(104, y, worn ? GOLD : IVORY,
+         game.p.charm == SHELL ? "Shell" : game.p.charm == LENS ? "Lens" : "None");
+    y += 10;
+    text(44, y, LILAC, "Pack");
+    text(104, y, IVORY, "bun ");
+    gfx_PrintUInt(game.p.stock[BUN], 1);
+    gfx_PrintString(" tea ");
+    gfx_PrintUInt(game.p.stock[TEA], 1);
+    y += 10;
+    text(44, y, LILAC, "HP");
+    text(104, y, IVORY, "");
+    gfx_PrintUInt(game.p.hp, 1);
+    gfx_PrintString("/");
+    gfx_PrintUInt(max_hp(&game.p), 1);
+
+    /* Right column: each keeper with its authoritative state. A spared
+       keeper is also cleared, so journal_keeper_state puts spared first. */
+    for (uint8_t k = 0; k < KEEPERS; ++k) {
+        uint8_t state = journal_keeper_state(&game.p, k);
+        text(196, krows[k], IVORY, keeper_names[k]);
+        if (state != JOURNAL_UNKNOWN)
+            text(200, (uint8_t)(krows[k] + 8), kcolors[state], kstates[state]);
+    }
 }

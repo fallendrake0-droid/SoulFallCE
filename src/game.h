@@ -11,7 +11,7 @@
 enum Scene {
     BOOT, TITLE, TEST, OPTIONS, CREDITS, FIELD, TALK, PAUSED, PACK, LEAVE, ENDING,
     COMMAND, ACT, ITEM, MERCY, STRIKE, RESPONSE, DODGE, FALLEN, ATLAS, GALLERY,
-    EXIT
+    JOURNAL, EXIT
 };
 /* Title menu rows. The Endings row is the archive view and needs no save. */
 enum { TEST_ROW = 4, GALLERY_ROW = 5, TITLE_ROWS = 6 };

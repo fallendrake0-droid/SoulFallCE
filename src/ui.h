@@ -35,6 +35,7 @@ void draw_pause(Menu *old);
 void draw_atlas(Menu *old);
 void draw_title(Menu *old);
 void draw_gallery(void);
+void draw_journal(void);
 void draw_settings(void);
 void draw_credits(void);
 

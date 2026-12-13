@@ -229,6 +229,19 @@ const char *target_name(uint8_t tile) {
     return tile >= BOARD ? names[tile - BOARD] : "Inspect";
 }
 
+uint8_t journal_keeper_state(const Player *p, uint8_t keeper) {
+    if (!p || keeper >= KEEPERS) return JOURNAL_UNKNOWN;
+    uint8_t bit = (uint8_t)BIT(keeper);
+    if (p->spared & bit) return JOURNAL_SPARED;
+    if (p->cleared & bit) return JOURNAL_DEFEATED;
+    return JOURNAL_UNRESOLVED;
+}
+
+uint8_t journal_cache_count(const Player *p) {
+    if (!p) return 0;
+    return count_bits((uint8_t)(p->caches & CACHE_ROOMS));
+}
+
 const char *objective(void) {
     switch (game.p.room) {
     case BEACH: return "East to the locks";

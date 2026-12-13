@@ -277,6 +277,7 @@ void render(const Input *input, const Timing *timer) {
         break;
     case LEAVE: case PACK: draw_pause(old); break;
     case ATLAS: draw_atlas(old); break;
+    case JOURNAL: draw_journal(); break;
     case ENDING: draw_ending(); break;
     case COMMAND: case ACT: case ITEM: case MERCY:
     case STRIKE: case RESPONSE: case DODGE: case FALLEN:

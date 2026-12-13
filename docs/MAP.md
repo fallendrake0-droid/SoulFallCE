@@ -1,4 +1,8 @@
-# SoulFallCE 5.2 — In-game world map
+# SoulFallCE world map and Field Journal
+
+*(Phase 5 introduced the map; Phase 7 added the Field Journal
+navigation described in the marked section below. The Phase 5
+measurements are preserved unchanged.)*
 
 **Phase 5** adds a read-only world map to the pause menu: all seven
 rooms, their real connections, the live story locks, keeper progress and
@@ -20,6 +24,19 @@ ROM were used.**
 4. Press `DEL` or `CLEAR` to return to the pause menu with **Map**
    still selected; press `2nd` on **Resume** (or `CLEAR`/`DEL` from the
    pause menu) to continue playing.
+
+**Phase 7 addition — the Field Journal.** From step 3 (the map open),
+press `2nd`/`ENTER` **on the map** to open the read-only **FIELD
+JOURNAL**; press `DEL` or `CLEAR` **in the journal** to return to the
+map, then continue at step 4 exactly as before. The map footer now
+reads `2nd: journal    DEL or CLEAR: pause` so the extra control is
+always advertised; the journal footer reads `DEL or CLEAR: return to
+map`. The pause menu is unchanged (still six rows), and the journal is
+reachable only through this field-pause → map route — never from the
+title, dialogue, battle or Engine-test pauses. See
+[JOURNAL.md](JOURNAL.md) for every field the journal shows and why it
+is read-only; the map itself, its node table, locks, keeper lights and
+objective line are untouched from Phase 5.
 
 The map is available **only** from the field pause menu. Dialogue,
 battle and Engine-test pauses keep their old two-row menus, and the map

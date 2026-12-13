@@ -23,6 +23,11 @@ void title_screen(void) {
     screen(TITLE);
     game.save_state = save_load(NULL);
     game.row = game.save_state >= READY;
+    /* The pause chain ends at the title: no stale resume target may
+       make a later scene injection (for example the journal) look like
+       it came from the field route. */
+    game.resume = BOOT;
+    game.resume_row = 0;
     /* The ending archive is independent of the player checkpoint: read
        it once per title visit, never per frame, and never let it reset
        the Player, the checkpoint or the save state. */
@@ -111,6 +116,13 @@ static bool valid_scene(uint8_t scene, uint8_t row) {
     if (scene == FIELD || scene == TALK || (scene >= COMMAND && scene <= DODGE)) {
         if (!game.p.hp || game.p.hp > max_hp(&game.p)) return false;
     }
+    /* The journal belongs to the field-only pause chain: it is only
+       ever opened from the map, and the map is only ever opened with
+       resume == FIELD. A scene injected from a battle, dialogue, test
+       pause or title state fails closed here. */
+    if (scene == JOURNAL)
+        return game.resume == FIELD && game.p.room < ROOM_COUNT &&
+               game.p.hp && game.p.hp <= max_hp(&game.p);
     if (scene == FIELD || scene == TALK || scene == RESPONSE) {
         if (game.p.room >= ROOM_COUNT || game.p.charm > LENS ||
             game.p.x < 8 || game.p.x > 248 || game.p.y < 8 || game.p.y > 152) return false;
@@ -198,7 +210,8 @@ bool game_step(const Input *input) {
     game.redraw = STILL;
     uint8_t scene = game.scene;
     if (!valid_scene(scene, game.row) ||
-        ((scene == ATLAS || (scene >= PAUSED && scene <= LEAVE)) &&
+        ((scene == ATLAS || scene == JOURNAL ||
+          (scene >= PAUSED && scene <= LEAVE)) &&
          !valid_resume(scene))) {
         screen(EXIT);
         return false;
@@ -252,11 +265,19 @@ bool game_step(const Input *input) {
         break;
     case ATLAS:
         /* Read-only: DEL or CLEAR returns to the pause menu with the
-           Map row selected. Nothing else moves the cursor or the game. */
+           Map row selected; 2nd/ENTER opens the Field Journal. Nothing
+           else moves the cursor or the game. */
         if (press & (BACK | CLEAR)) {
             screen(PAUSED);
             game.row = 1;
+        } else if (press & OK) {
+            screen(JOURNAL);
         }
+        break;
+    case JOURNAL:
+        /* Read-only overview: DEL or CLEAR returns to the map. It has
+           no cursor, no input and no side effects of its own. */
+        if (press & (BACK | CLEAR)) screen(ATLAS);
         break;
     case ENDING:
         if (press & (OK | BACK | CLEAR)) {
