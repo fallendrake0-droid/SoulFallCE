@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <fileioc.h>
@@ -107,7 +108,7 @@ static void put_record(uint8_t slot, uint8_t serial, uint8_t mask) {
     a->data[1] = 'E';
     a->data[2] = 1;
     a->data[3] = serial;
-    a->data[4] = mask & 0x0f;
+    a->data[4] = mask & ARCHIVE_VALID_MASK;
     fix_crc(slot);
 }
 
@@ -151,7 +152,7 @@ void test_save(void) {
     }
     corrupt(0, 'Z'); corrupt(2, 2); corrupt(4, ROOM_COUNT); corrupt(5, 255);
     corrupt(6, 0); corrupt(7, 0); corrupt(7, 21); corrupt(8, 4); corrupt(9, 255);
-    corrupt(10, BIT(GALE)); corrupt(11, 1); corrupt(12, BIT(QUAY));
+    corrupt(10, BIT(GALE)); corrupt(11, 1); corrupt(12, 0x80); /* reserved progress bit 7 */
     corrupt(13, DELIVERED); corrupt(14, 4); corrupt(15, LENS);
     vars[0].size--;
     assert(save_load(NULL) == DAMAGED);
@@ -250,10 +251,11 @@ void test_archive(void) {
     assert(archive_load(&mask) == ARCHIVE_READY && mask == (BIT(CHORUS) | BIT(ECHO)));
 
     /* Already recorded: idempotent, no write. An invalid ending id
-       never reaches storage. */
+       never reaches storage; REMEMBRANCE owns id 4, so 5 is the first
+       rejected id (Phase 8). */
     before = writes;
     assert(archive_record(CHORUS, &mask) && mask == (BIT(CHORUS) | BIT(ECHO)));
-    assert(!archive_record(4, &mask) && writes == before);
+    assert(!archive_record(5, &mask) && writes == before);
 
     /* Cross-corruption independence: the older copy still reads after
        the newer one is damaged (the surviving mask is its own truth),
@@ -315,7 +317,7 @@ void test_archive(void) {
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_DAMAGED);
     vars[2].data[2] = 1;
-    vars[2].data[4] = 0x10;
+    vars[2].data[4] = 0x20; /* bit 5: bits 5..7 stay reserved */
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_DAMAGED);
     vars[2].data[4] = BIT(CHORUS);
@@ -423,4 +425,169 @@ void test_archive(void) {
     memset(vars, 0, sizeof vars);
     game_init();
     puts("ok: archive integrity, recovery, fail-closed errors, wrap, ambiguity, Player independence");
+}
+
+/* Recompute a checkpoint CRC (bytes 0..15) in place, for handcrafted
+   records that prove old bytes still load. */
+static void fix_save_crc(uint8_t slot) {
+    AppVar *a = &vars[slot];
+    uint16_t crc = 0xffff;
+    for (uint8_t i = 0; i < 16; ++i) {
+        crc ^= (uint16_t)a->data[i] << 8;
+        for (uint8_t j = 0; j < 8; ++j)
+            crc = (uint16_t)((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+    }
+    a->data[16] = (uint8_t)crc;
+    a->data[17] = crc >> 8;
+}
+
+/* Phase 8: the progress byte keeps offset 8 and the record stays 18
+   bytes with format 1. Old 1.0-7.2 checkpoints (cache bits only) load
+   unchanged, all eight memory combinations round-trip, and the
+   reserved seventh bit never validates. */
+void test_progress(void) {
+    Player p, loaded;
+    static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+
+    /* The layout contract, pinned at runtime next to save.c's
+       _Static_assert: every field keeps its original offset. */
+    assert(sizeof(Player) == 12);
+    assert(offsetof(Player, room) == 0 && offsetof(Player, x) == 1 &&
+           offsetof(Player, y) == 2 && offsetof(Player, hp) == 3 &&
+           offsetof(Player, stock) == 4 && offsetof(Player, cleared) == 6 &&
+           offsetof(Player, spared) == 7 && offsetof(Player, progress) == 8 &&
+           offsetof(Player, letter) == 9 && offsetof(Player, tune) == 10 &&
+           offsetof(Player, charm) == 11);
+
+    /* The exact fresh-game record a 7.2 binary wrote, byte for byte:
+       same magic, format, length and CRC, loads unchanged. */
+    memset(vars, 0, sizeof vars);
+    static const uint8_t phase7[] = {
+        'S', 'F', 1, 0, 0, 40, 80, 20, 2, 1, 0, 0, 0, 0, 0, 0, 0xc8, 0xbc
+    };
+    vars[0].exists = true;
+    vars[0].size = sizeof phase7;
+    memcpy(vars[0].data, phase7, sizeof phase7);
+    assert(save_load(&loaded) == READY && loaded.progress == 0);
+
+    /* An old record that carries cache bits only is still valid; the
+       new validator accepts it without any migration. */
+    vars[0].data[12] = BIT(BEACH) | BIT(LOCKS);
+    fix_save_crc(0);
+    assert(save_load(&loaded) == READY &&
+           loaded.progress == (BIT(BEACH) | BIT(LOCKS)));
+
+    /* All eight memory combinations write and read back byte for byte. */
+    new_game();
+    p = game.p;
+    for (uint8_t m = 0; m < 8; ++m) {
+        p.progress = 0;
+        for (uint8_t i = 0; i < 3; ++i)
+            if (m & (1u << i)) p.progress |= mbits[i];
+        assert(save_write(&p));
+        memset(&loaded, 0xaa, sizeof loaded);
+        assert(save_load(&loaded) == READY && !memcmp(&p, &loaded, sizeof p));
+    }
+
+    /* A fully progressed player with every valid progress bit (0..6)
+       round-trips too: caches and echoes together. */
+    p.room = CROWN;
+    p.x = 56; /* dry floor between the west water and the crystals */
+    p.y = 80;
+    p.cleared = ALL_KEEPERS;
+    p.spared = ALL_KEEPERS;
+    p.tune = 3; /* Briar cleared implies the three chimes (story rule) */
+    p.progress = PROGRESS_FLAGS;
+    assert(p.progress == 0x7f);
+    assert(save_write(&p));
+    assert(save_load(&loaded) == READY && loaded.progress == 0x7f);
+
+    /* The reserved seventh bit is rejected on write and on read, and a
+       refused write never reaches storage. */
+    unsigned before = writes;
+    p.progress = 0x80;
+    assert(!save_write(&p) && writes == before);
+    memset(vars, 0, sizeof vars);
+    memcpy(vars[0].data, phase7, sizeof phase7);
+    vars[0].exists = true;
+    vars[0].size = sizeof phase7;
+    vars[0].data[12] = 0x80;
+    fix_save_crc(0);
+    assert(save_load(&loaded) == DAMAGED);
+    vars[0].data[12] = 0x80 | PROGRESS_FLAGS;
+    fix_save_crc(0);
+    assert(save_load(&loaded) == DAMAGED);
+
+    /* The AppVar names and record shape are untouched: only the two
+       checkpoint slots are ever opened by the save code (the fake
+       asserts on any other name). */
+    memset(vars, 0, sizeof vars);
+    new_game();
+    assert(save_write(&game.p));
+    assert(vars[0].size == 18 && !vars[1].exists);
+    assert(vars[0].data[0] == 'S' && vars[0].data[1] == 'F' &&
+           vars[0].data[2] == 1);
+
+    memset(vars, 0, sizeof vars);
+    game_init();
+    puts("ok: progress offset 8, old checkpoints, eight echo round-trips, reserved bit");
+}
+
+/* Phase 8: the fifth archive bit. Format and record stay exactly seven
+   bytes; only the valid mask grows from 0x0f to 0x1f. */
+void test_fifth(void) {
+    uint8_t mask = 0;
+    unsigned before;
+    static const uint8_t bad_bits[3] = {0x20, 0x40, 0x80};
+
+    /* All five ids write and read back through the real API. */
+    memset(vars, 0, sizeof vars);
+    for (uint8_t id = 0; id <= REMEMBRANCE; ++id) {
+        assert(archive_record(id, &mask));
+        assert(mask & BIT(id));
+        assert(vars[2].size == 7 || vars[3].size == 7);
+    }
+    assert(mask == ARCHIVE_VALID_MASK);
+    assert(archive_load(&mask) == ARCHIVE_READY && mask == ARCHIVE_VALID_MASK);
+
+    /* A four-ending 7.2 record stays valid without migration. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 7, 0x0f);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x0f);
+
+    /* Bit 4 alone is a valid REMEMBRANCE record. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(REMEMBRANCE));
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(REMEMBRANCE));
+
+    /* Bits 5..7 remain invalid on read. */
+    for (uint8_t i = 0; i < 3; ++i) {
+        memset(vars, 0, sizeof vars);
+        put_record(2, 0, BIT(CHORUS));
+        vars[2].data[4] = bad_bits[i];
+        fix_crc(2);
+        assert(archive_load(&mask) == ARCHIVE_DAMAGED && mask == 0);
+    }
+
+    /* Id 5 and above never reach storage. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(CHORUS));
+    before = writes;
+    mask = 0x5a;
+    assert(!archive_record(5, &mask) && writes == before && mask == 0x5a);
+    assert(!archive_record(UINT8_MAX, &mask) && writes == before && mask == 0x5a);
+
+    /* A failed REMEMBRANCE write reports failure, touches no mask and
+       no storage; the next attempt (the DEL retry) succeeds. */
+    fail_open = true;
+    assert(!archive_record(REMEMBRANCE, &mask) && writes == before && mask == 0x5a);
+    fail_open = false;
+    assert(archive_record(REMEMBRANCE, &mask) &&
+           mask == (BIT(CHORUS) | BIT(REMEMBRANCE)));
+    assert(archive_load(&mask) == ARCHIVE_READY &&
+           mask == (BIT(CHORUS) | BIT(REMEMBRANCE)));
+
+    memset(vars, 0, sizeof vars);
+    game_init();
+    puts("ok: fifth archive bit, four-bit records, reserved bits, id bounds, failed write");
 }

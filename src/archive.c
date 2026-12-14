@@ -3,12 +3,13 @@
 #include <string.h>
 #include "archive.h"
 #include "save.h" /* sf_crc */
+#include "game.h" /* enum Ending */
 
 /* Two independent archive AppVars, separate from SFCEVA/SFCEVB. Opening
    one with "w" deletes it immediately, so only the older copy is ever
    replaced and a good record is never truncated first. */
 static const char names[][8] = {"SFCETA", "SFCETB"};
-enum { FORMAT = 1, SEQUENCE = 3, MASK = 4, CRC = 5, RECORD = 7, VALID_MASK = 0x0f };
+enum { FORMAT = 1, SEQUENCE = 3, MASK = 4, CRC = 5, RECORD = 7, VALID_MASK = ARCHIVE_VALID_MASK };
 /* Internal only: an uncertain read must not look like a missing file. */
 enum { READ_FAILED = 255 };
 typedef struct { uint8_t data[RECORD]; } Slot;
@@ -101,7 +102,7 @@ uint8_t archive_load(uint8_t *ending_mask) {
 }
 
 bool archive_record(uint8_t ending, uint8_t *ending_mask) {
-    if (ending > 3) return false; /* CHORUS..WATCH only. */
+    if (ending > REMEMBRANCE) return false; /* CHORUS..REMEMBRANCE only. */
     Slot previous, next;
     uint8_t index;
     bool unsafe = false;

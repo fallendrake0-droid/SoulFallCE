@@ -82,11 +82,11 @@ static void postmaster(void) {
 
 static void chest(void) {
     uint8_t bit = (uint8_t)BIT(game.p.room);
-    if (game.p.caches & bit) {
+    if (game.p.progress & bit) {
         lamp("Only crumbs and salt.");
         return;
     }
-    game.p.caches |= bit;
+    game.p.progress |= bit;
     if (game.p.room == GROTTO) {
         game.p.charm = LENS;
         lamp("You fit the Lens to your lamp.\nFIGHT now deals 2 more damage.");
@@ -123,9 +123,38 @@ static void keeper(uint8_t id) {
     } else battle_start(id);
 }
 
+/* One short discovery page per fragment, then a single line when it is
+   already part of the player. Re-interacting grants nothing twice: the
+   flag is tested before it is ever set. */
+static void memory(void) {
+    uint8_t bit = room_memory_bit(game.p.room);
+    if (!bit) {
+        say("Memory", CHIME, "The echo slips through.");
+        return;
+    }
+    if (game.p.progress & bit) {
+        say("Memory", CHIME, "The echo is part of you now.");
+        return;
+    }
+    game.p.progress |= bit;
+    if (game.p.room == BEACH)
+        say("Memory", CHIME, "Under the wet sand, a keel.\n"
+                             "A ship that never sailed home.\n"
+                             "Someone sang it down to sleep.");
+    else if (game.p.room == QUAY)
+        say("Memory", CHIME, "The harbor lamp remembers\n"
+                             "the night it burned for a boat\n"
+                             "that never came back.");
+    else
+        say("Memory", CHIME, "Ink pools hold the morning.\n"
+                             "The dawn you never saw\n"
+                             "is still down here, waiting.");
+}
+
 void interact(uint8_t tile) {
     switch (tile) {
     case EMPTY: lamp("Walk near a spark, then press 2nd."); break;
+    case MEMORY: memory(); break;
     case PIP: mail(); break;
     case FEN: postmaster(); break;
     case CACHE: chest(); break;
@@ -161,7 +190,12 @@ void talk_step(uint8_t press) {
         if (!game.row) game.p.letter = CARRIED;
         say("Pip", MOTH, game.row ? "I'll keep it above the foam." : "Careful of the ink.\nIt's blackberry.");
     } else if (choice == FINAL) {
+        /* Stay always watches. Ringing prefers the hidden fifth ending
+           only when all three memories were found and every keeper was
+           spared; otherwise the original four outcomes are unchanged. */
         if (game.row) game.ending = WATCH;
+        else if ((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
+                 game.p.spared == ALL_KEEPERS) game.ending = REMEMBRANCE;
         else if (game.p.spared == ALL_KEEPERS) game.ending = CHORUS;
         else if (!game.p.spared) game.ending = SILENCE;
         else game.ending = ECHO;

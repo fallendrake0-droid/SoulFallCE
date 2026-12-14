@@ -5,6 +5,7 @@
 #include "game.h"
 #include "save.h"
 #include "archive.h"
+#include "art.h"
 
 void test_save(void);
 void test_archive(void);
@@ -105,6 +106,8 @@ static void gallery_test(void) {
     tap(DOWN); tap(DOWN);
     assert(game.row == 3);
     tap(DOWN);
+    assert(game.row == 4); /* Phase 8: the fifth ending row */
+    tap(DOWN);
     assert(game.row == 0); /* wraps within the gallery */
     tap(BACK);
     assert(game.scene == TITLE && game.row == GALLERY_ROW);
@@ -117,10 +120,10 @@ static void gallery_test(void) {
     assert(archive_record(SILENCE, &mask));
     title_screen();
     assert(game.archive_status <= ARCHIVE_RECOVERED);
-    assert((game.archive_mask & 0x0f) == (BIT(CHORUS) | BIT(SILENCE)));
+    assert((game.archive_mask & ARCHIVE_VALID_MASK) == (BIT(CHORUS) | BIT(SILENCE)));
     new_game();
     /* new_game() enters the field but never clears the archive. */
-    assert((game.archive_mask & 0x0f) == (BIT(CHORUS) | BIT(SILENCE)));
+    assert((game.archive_mask & ARCHIVE_VALID_MASK) == (BIT(CHORUS) | BIT(SILENCE)));
     untouched = game.p;
     title_screen();
     for (int i = 0; i < 5; ++i) tap(DOWN);
@@ -175,18 +178,20 @@ static void gallery_test(void) {
     tap(BACK);
     assert(game.scene == TITLE);
 
-    /* An invalid gallery cursor fails closed. */
+    /* An invalid gallery cursor fails closed: the gallery now has five
+       rows (0..4), so row 5 is the first impossible cursor. */
     game.scene = GALLERY;
-    game.row = 4;
+    game.row = 5;
     game.redraw = FULL;
     Input quiet = {0};
     assert(!game_step(&quiet)); /* invalid cursor fails closed */
     assert(game.scene == EXIT);
 
-    /* An invalid ending id is rejected before any view. */
+    /* An invalid ending id is rejected before any view. REMEMBRANCE
+       occupies id 4, so 5 is the first impossible ending. */
     game.scene = ENDING;
     game.row = 0;
-    game.ending = 4;
+    game.ending = 5;
     game.end_origin = END_LIVE;
     game.redraw = FULL;
     assert(!game_step(&quiet)); /* bad ending id fails closed */
@@ -356,10 +361,40 @@ static void journal_test(void) {
                 bits |= (uint8_t)BIT(cache_rooms[i]);
                 ++expect;
             }
-        p.caches = bits;
+        p.progress = bits;
         assert(journal_cache_count(&p) == expect);
-        p.caches = (uint8_t)(bits | 0xcc); /* bits 2,3,6,7: not caches */
+        /* Bits 2, 3, 6 are the echoes and bit 7 is reserved: none of
+           them may ever inflate the cache total. */
+        p.progress = (uint8_t)(bits | 0xcc);
         assert(journal_cache_count(&p) == expect);
+    }
+
+    /* Phase 8: the echo helpers. All eight flag combinations count
+       exactly, caches and echoes never mix, and every invalid input
+       fails safe. */
+    static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+    assert(journal_memory_count(NULL) == 0);
+    assert(room_memory_bit(ROOM_COUNT) == 0);
+    assert(room_memory_bit(UINT8_MAX) == 0);
+    assert(room_memory_bit(BEACH) == MEMORY_KEEL);
+    assert(room_memory_bit(QUAY) == MEMORY_LANTERN);
+    assert(room_memory_bit(GROTTO) == MEMORY_DAWN);
+    for (uint8_t m = 0; m < 8; ++m) {
+        uint8_t bits = 0, expect = 0;
+        for (uint8_t i = 0; i < 3; ++i)
+            if (m & (1u << i)) {
+                bits |= mbits[i];
+                ++expect;
+            }
+        memset(&p, 0, sizeof p);
+        p.progress = bits;
+        assert(journal_memory_count(&p) == expect);
+        assert(journal_cache_count(&p) == 0); /* echoes never count as caches */
+        p.progress = (uint8_t)(bits | 0x33);  /* all four cache bits too */
+        assert(journal_memory_count(&p) == expect);
+        assert(journal_cache_count(&p) == 4);
+        p.progress = (uint8_t)(bits | 0x80);  /* reserved bit 7 ignored */
+        assert(journal_memory_count(&p) == expect);
     }
 
     game_init();
@@ -394,8 +429,15 @@ static void geometry(void) {
     for (int r = 0; r < ROOM_COUNT; ++r) {
         const Room *room = &rooms[r];
         bool solid[160] = {false};
+        bool memory_seen = false;
         for (const Stamp *s = room->map; s->kind; ++s) {
             assert(TILE_X(s) + TILE_W(s) <= 256 && TILE_Y(s) + TILE_H(s) <= 160);
+            /* Fragments are glow, not scenery: they are never solid and
+               never obstruct a route (Phase 8). */
+            if (s->kind == MEMORY) {
+                memory_seen = true;
+                continue;
+            }
             for (int y = 0; y < TILE_H(s); y += 16) {
                 for (int x = 0; x < TILE_W(s); x += 16) {
                     uint8_t i = s->pos + y + x / 16;
@@ -404,8 +446,16 @@ static void geometry(void) {
                 }
             }
         }
+        /* The three fragment rooms hold one each, walkable in place. */
+        assert(memory_seen == (room == &rooms[BEACH] || room == &rooms[QUAY] ||
+                               room == &rooms[GROTTO]));
         for (int i = 0; i < 160; ++i)
             assert(can_stand(r, (i % 16) * 16 + 8, i / 16 * 16 + 8) != solid[i]);
+        if (memory_seen) {
+            const Stamp *m = room->map;
+            while (m->kind != MEMORY) ++m;
+            assert(can_stand(r, TILE_X(m) + 8, TILE_Y(m) + 8));
+        }
         for (int d = 0; d < 4; ++d) {
             uint8_t dst = room->exit[d];
             if (dst == SEALED) continue;
@@ -903,7 +953,7 @@ static void equipment(void) {
     switch_charm();
     assert(game.p.charm == NONE);
     game.p.hp = 7;
-    game.p.caches = BIT(GROTTO);
+    game.p.progress = BIT(GROTTO);
     game.p.letter = DELIVERED;
     tap(CLEAR); tap(DOWN); tap(DOWN); tap(OK); tap(OK);
     assert(game.scene == PACK && game.p.hp == 16 && game.p.stock[BUN] == 1);
@@ -973,12 +1023,17 @@ static void settle(uint8_t id, bool spare) {
     assert(game.scene == FIELD); /* cannot farm an encounter */
 }
 
-static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
+static void play(uint8_t peaceful, bool post, bool stay, bool memories,
+                 uint8_t ending) {
     title_screen();
     if (game.row) tap(UP);
     tap(OK); tap(OK); tap(OK);
     assert(game.scene == FIELD && !game.p.cleared && game.p.hp == 20);
     for (int i = 0; i < 4; ++i) step(UP);
+    if (memories) {
+        visit(MEMORY); /* the memory of the Keel */
+        assert(game.p.progress & MEMORY_KEEL);
+    }
     visit(BOARD); visit(PIP);
     assert(game.talk.choice == LETTER);
     if (!post) tap(RIGHT);
@@ -989,7 +1044,12 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
     door(EXIT_E, LOCKS); visit(BOARD); visit(CACHE);
     door(EXIT_E, LOCKS); /* shut until Clack is resolved */
     settle(CLACK, peaceful & BIT(CLACK));
-    door(EXIT_E, QUAY); visit(BOARD); visit(FEN); visit(SPRING);
+    door(EXIT_E, QUAY);
+    if (memories) {
+        visit(MEMORY); /* the memory of the Lantern */
+        assert(game.p.progress & MEMORY_LANTERN);
+    }
+    visit(BOARD); visit(FEN); visit(SPRING);
     assert(game.p.letter == (post ? DELIVERED : UNSENT));
     assert(game.p.charm == (post ? SHELL : NONE));
     door(EXIT_N, QUAY);
@@ -999,7 +1059,12 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
     visit(RAIN); visit(BUDDING); visit(FLOWER);
     assert(game.p.tune == 3);
     settle(BRIAR, peaceful & BIT(BRIAR));
-    door(EXIT_N, QUAY); door(EXIT_E, GROTTO); visit(CACHE); visit(BOARD);
+    door(EXIT_N, QUAY); door(EXIT_E, GROTTO);
+    if (memories) {
+        visit(MEMORY); /* the memory of the Dawn */
+        assert(game.p.progress & MEMORY_DAWN);
+    }
+    visit(CACHE); visit(BOARD);
     assert(game.p.charm == LENS);
     settle(NIB, peaceful & BIT(NIB));
     door(EXIT_W, QUAY);
@@ -1017,6 +1082,7 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
     assert(game.scene == FIELD);
     settle(VESPER, peaceful & BIT(VESPER));
     assert(max_hp(&game.p) == 30 && game.p.spared == peaceful);
+    assert(((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS) == memories);
     visit(BELL); tap(BACK);
     assert(game.scene == FIELD);
     visit(BELL);
@@ -1031,12 +1097,168 @@ static void play(uint8_t peaceful, bool post, bool stay, uint8_t ending) {
     assert(game.scene == TITLE);
 }
 
+/* Stand wherever the fragment in `room` is nearest and interact with it
+   for real: the flag must appear exactly once and nothing else in the
+   Player may move. A second touch repeats the already-found reply and
+   never grants anything again. */
+static void touch_fragment(uint8_t room) {
+    game.p.room = room;
+    bool reached = false;
+    for (uint8_t y = 8; y <= 152 && !reached; y += 8)
+        for (int x = 8; x <= 248 && !reached; x += 8) {
+            game.p.x = (uint8_t)x;
+            game.p.y = (uint8_t)y;
+            if (can_stand(room, x, y) && nearby() == MEMORY) reached = true;
+        }
+    assert(reached);
+    tap(OK);
+    assert(game.scene == TALK && game.talk.speaker &&
+           !strcmp(game.talk.speaker, "Memory"));
+    while (game.scene == TALK) tap(OK);
+    assert(game.scene == FIELD);
+}
+
+/* One Ring-bell decision with the given echoes and keeper states. Stay
+   is checked separately and must always watch. */
+static void final_choice(uint8_t memories, uint8_t spared, bool stay) {
+    game_init();
+    new_game();
+    game.p.progress |= memories;
+    game.p.spared = spared;
+    game.p.cleared = spared; /* spared implies cleared */
+    game.scene = TALK;
+    game.talk.page = "x";
+    game.talk.length = 1;
+    game.talk.shown = 1;
+    game.talk.choice = FINAL;
+    game.talk.speaker = "Tide Bell";
+    game.talk.face = CHIME;
+    game.row = stay ? 1 : 0;
+    tap(OK);
+    assert(game.scene == ENDING && game.end_origin == END_LIVE);
+    uint8_t want;
+    if (stay) want = WATCH;
+    else if (memories == MEMORY_FLAGS && spared == ALL_KEEPERS)
+        want = REMEMBRANCE;
+    else if (spared == ALL_KEEPERS) want = CHORUS;
+    else if (!spared) want = SILENCE;
+    else want = ECHO;
+    assert(game.ending == want);
+    assert(game.end_stored && (game.archive_mask & BIT(want)));
+}
+
+/* Phase 8: the three memory fragments and the fifth ending. Every
+   collection order, once-only grants, read-only side effects, the full
+   final-choice decision table and the archived retry for the new
+   ending. */
+static void echoes_test(void) {
+    Input quiet = {0};
+    static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+
+    /* All six collection orders: each fragment grants exactly one new
+       flag, never twice, and no other Player byte moves. */
+    static const uint8_t orders[6][3] = {
+        {BEACH, QUAY, GROTTO}, {BEACH, GROTTO, QUAY},
+        {QUAY, BEACH, GROTTO}, {QUAY, GROTTO, BEACH},
+        {GROTTO, BEACH, QUAY}, {GROTTO, QUAY, BEACH}
+    };
+    for (uint8_t o = 0; o < 6; ++o) {
+        game_init();
+        new_game();
+        Player base = game.p;
+        for (uint8_t i = 0; i < 3; ++i) {
+            uint8_t room = orders[o][i];
+            uint8_t bit = room_memory_bit(room);
+            assert(bit == mbits[room == BEACH ? 0 : room == QUAY ? 1 : 2]);
+            touch_fragment(room);
+            assert(game.p.progress & bit);
+            assert(journal_memory_count(&game.p) == i + 1);
+            /* Nothing but the progress byte and the standing position
+               may differ from the fresh player: no hp, stock, keepers,
+               letter, tune or charm is touched by a fragment. */
+            assert(game.p.hp == base.hp &&
+                   !memcmp(game.p.stock, base.stock, sizeof base.stock) &&
+                   game.p.cleared == base.cleared && game.p.spared == base.spared &&
+                   game.p.letter == base.letter && game.p.tune == base.tune &&
+                   game.p.charm == base.charm);
+            /* Re-interacting grants nothing twice. */
+            uint8_t held = game.p.progress;
+            touch_fragment(room);
+            assert(game.p.progress == held);
+            assert(journal_memory_count(&game.p) == i + 1);
+        }
+        /* Caches stay independent from the echoes. */
+        assert(journal_cache_count(&game.p) == 0);
+        assert((game.p.progress & CACHE_ROOMS) == 0);
+        /* The journal helpers agree with the live bytes. */
+        assert(journal_memory_count(&game.p) == 3);
+        /* An injected fragment in a room that has none changes nothing. */
+        game.p.room = CROWN;
+        Player before = game.p;
+        game.scene = TALK;
+        game.talk.page = "x";
+        game.talk.length = 1;
+        game.talk.shown = 1;
+        game.talk.choice = PLAIN;
+        game.talk.speaker = "Memory";
+        game.talk.face = CHIME;
+        interact(MEMORY);
+        assert(game.scene == TALK);
+        assert(!memcmp(&before, &game.p, sizeof before));
+        while (game.scene == TALK) tap(OK);
+        assert(game.scene == FIELD);
+    }
+
+    /* The complete decision table: eight memory combinations against
+       three keeper states, both final choices. The original four
+       endings stay reachable, and Stay always watches. */
+    for (uint8_t m = 0; m < 8; ++m) {
+        uint8_t mem = 0;
+        for (uint8_t i = 0; i < 3; ++i)
+            if (m & (1u << i)) mem |= mbits[i];
+        static const uint8_t spares[3] = {0, BIT(NIB), ALL_KEEPERS};
+        for (uint8_t i = 0; i < 3; ++i) {
+            final_choice(mem, spares[i], false);
+            final_choice(mem, spares[i], true);
+        }
+    }
+    /* A fully peaceful run without all three echoes is still CHORUS. */
+    final_choice(0, ALL_KEEPERS, false);
+    final_choice(MEMORY_KEEL | MEMORY_LANTERN, ALL_KEEPERS, false);
+    /* All three echoes plus every keeper spared is REMEMBRANCE. */
+    final_choice(MEMORY_FLAGS, ALL_KEEPERS, false);
+
+    /* The DEL retry path works for the fifth ending: a failed write
+       leaves end_stored clear, and DEL records it in place. */
+    game_init();
+    new_game();
+    game.ending = REMEMBRANCE;
+    game.end_origin = END_LIVE;
+    game.end_stored = 0;
+    game.scene = ENDING;
+    game.row = 0;
+    game.redraw = FULL;
+    tap(BACK);
+    assert(game.scene == ENDING && game.end_stored);
+    assert(game.archive_mask & BIT(REMEMBRANCE));
+
+    game_init();
+    (void)quiet;
+    puts("ok: three echoes in six orders, once-only grants, full final-choice table, retry");
+}
+
+void test_progress(void);
+void test_fifth(void);
+
 int main(void) {
     test_save();
     test_archive();
+    test_progress();
+    test_fifth();
     test_engine();
     gallery_test();
     journal_test();
+    echoes_test();
     menus();
     text_limits();
     geometry();
@@ -1045,11 +1267,14 @@ int main(void) {
     patterns();
     battle_cases();
     equipment();
-    play(ALL_KEEPERS, true, false, CHORUS);
-    play(0, false, false, SILENCE);
-    play(BIT(NIB), false, false, ECHO);
-    play(BIT(GALE) | BIT(CLACK), true, true, WATCH);
+    play(ALL_KEEPERS, true, false, false, CHORUS);
+    play(0, false, false, false, SILENCE);
+    play(BIT(NIB), false, false, false, ECHO);
+    play(BIT(GALE) | BIT(CLACK), true, true, false, WATCH);
+    /* The fifth ending, reached through a real peaceful playthrough
+       with all three fragments collected on the way. */
+    play(ALL_KEEPERS, true, false, true, REMEMBRANCE);
     tap(CLEAR);
     assert(game.scene == EXIT);
-    puts("ok: four complete routes, all encounters and endings, checkpoint/continue, restart");
+    puts("ok: five complete routes, all encounters and endings, checkpoint/continue, restart");
 }

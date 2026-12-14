@@ -13,12 +13,15 @@ enum { READ_FAILED = 255 };
 typedef struct { uint8_t data[RECORD]; } Slot;
 
 /* Format 1 stores the twelve byte-sized Player fields in declaration
-   order. Detect padding or a layout change before copying that payload. */
+   order. Detect padding or a layout change before copying that payload.
+   Offset 8 is the progress byte: the four cache bits from 1.0 plus the
+   three Phase 8 memory flags; bit 7 stays reserved, so PROGRESS_FLAGS
+   rejects it and 1.0-7.2 records (cache bits only) validate unchanged. */
 _Static_assert(sizeof(Player) == CRC - PAYLOAD && offsetof(Player, room) == 0 &&
                offsetof(Player, x) == 1 && offsetof(Player, y) == 2 && offsetof(Player, hp) == 3 &&
                offsetof(Player, stock) == 4 && BUN == 0 && TEA == 1 && ITEMS == 2 &&
                offsetof(Player, cleared) == 6 &&
-               offsetof(Player, spared) == 7 && offsetof(Player, caches) == 8 &&
+               offsetof(Player, spared) == 7 && offsetof(Player, progress) == 8 &&
                offsetof(Player, letter) == 9 && offsetof(Player, tune) == 10 &&
                offsetof(Player, charm) == 11, "Save format 1 layout changed");
 
@@ -49,17 +52,17 @@ static void decode(Player *p, const uint8_t *d) {
 static bool valid(const Player *p) {
     uint8_t done = p->cleared;
     if (!can_stand(p->room, p->x, p->y) || !p->hp || p->hp > max_hp(p) ||
-        (done & ~ALL_KEEPERS) || (p->spared & ~done) || (p->caches & ~CACHE_ROOMS) ||
-        p->stock[BUN] > (p->caches & BIT(BEACH) ? 4 : 2) ||
-        p->stock[TEA] > 1 + count_bits(p->caches & (BIT(LOCKS) | BIT(STAIR))) ||
+        (done & ~ALL_KEEPERS) || (p->spared & ~done) || (p->progress & ~PROGRESS_FLAGS) ||
+        p->stock[BUN] > (p->progress & BIT(BEACH) ? 4 : 2) ||
+        p->stock[TEA] > 1 + count_bits(p->progress & (BIT(LOCKS) | BIT(STAIR))) ||
         p->tune > 3 || p->letter > DELIVERED || p->charm > LENS ||
-        (p->charm == LENS && !(p->caches & BIT(GROTTO))) ||
+        (p->charm == LENS && !(p->progress & BIT(GROTTO))) ||
         (p->charm == SHELL && p->letter != DELIVERED)) return false;
     if (!(done & BIT(CLACK)) && (p->room >= QUAY || done || p->tune ||
-        p->letter == DELIVERED || (p->caches & (BIT(GROTTO) | BIT(STAIR))))) return false;
+        p->letter == DELIVERED || (p->progress & (BIT(GROTTO) | BIT(STAIR))))) return false;
     if ((done & BIT(BRIAR)) && p->tune != 3) return false;
     if ((done & BRANCHES) != BRANCHES &&
-        (p->room >= STAIR || (done & BIT(GALE)) || (p->caches & BIT(STAIR)))) return false;
+        (p->room >= STAIR || (done & BIT(GALE)) || (p->progress & BIT(STAIR)))) return false;
     if (!(done & BIT(GALE)) && (p->room == CROWN || (done & BIT(VESPER)))) return false;
     return true;
 }

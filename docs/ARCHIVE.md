@@ -1,12 +1,14 @@
-# The ending archive (introduced in SoulFallCE 6.2, unchanged in 7.2)
+# The ending archive (introduced in SoulFallCE 6.2, fifth bit added in 8.2)
 
-SoulFallCE remembers which of the four endings you have seen across
-**new games, restarts and checkpoint loads**. The archive is a separate
-mechanism from the player checkpoint: it never stores progress, never
-unlocks a route by itself and cannot restore a game. Nothing in it is
-written into `SFCEVA`/`SFCEVB`, and `sizeof(Player)` stays exactly
+SoulFallCE remembers which of the endings you have seen — **five** since
+8.2 (`CHORUS`, `ECHO`, `SILENCE`, `WATCH` and the hidden `REMEMBRANCE`) —
+across **new games, restarts and checkpoint loads**. The archive is a
+separate mechanism from the player checkpoint: it never stores progress,
+never unlocks a route by itself and cannot restore a game. Nothing in it
+is written into `SFCEVA`/`SFCEVB`, and `sizeof(Player)` stays exactly
 12 bytes with the save format unchanged at version 1 — checkpoints from
-1.0 through 5.2 load exactly as before.
+1.0 through 7.2 load exactly as before (the echo bits added to byte 8
+in 8.2 live in the checkpoint, not here).
 
 **The archive is not a checkpoint.** It records only "this ending
 happened". Your save, your inventory and your keepers are untouched by
@@ -16,11 +18,20 @@ everything below, and losing the archive never costs you progress.
 
 - Finishing a run records its ending **at the final Tide Bell choice**,
   before the ending screen appears: the row you pick on that choice
-  decides the ending (`WATCH` for stay, otherwise `CHORUS`, `ECHO` or
-  `SILENCE` from your run), and the bit is written to storage first.
+  decides the ending, and the bit is written to storage first. The
+  decision order (8.2) is: **Stay always gives `WATCH`**; otherwise all
+  three memory echoes held **and** every keeper spared gives
+  **`REMEMBRANCE`**; otherwise all five spared gives `CHORUS`; none
+  spared gives `SILENCE`; the remainder gives `ECHO`. The original four
+  conditions are untouched — a peaceful run with no echoes still ends
+  in CHORUS.
 - Each ending has one bit: `CHORUS` = bit 0, `ECHO` = bit 1,
-  `SILENCE` = bit 2, `WATCH` = bit 3. Bits only ever turn on; no
-  gameplay, no option and no failure path can clear them.
+  `SILENCE` = bit 2, `WATCH` = bit 3, **`REMEMBRANCE` = bit 4** (added
+  in 8.2). Bits only ever turn on; no gameplay, no option and no
+  failure path can clear them. `archive_record()` accepts ids 0–4 and
+  rejects anything ≥ 5 **without writing**; bits 5–7 are invalid on
+  read. A failed `REMEMBRANCE` write sets no bit, so the ending screen
+  can offer the `DEL` retry without ever falsely claiming success.
 - The write is verified (the record is read back and compared) before
   the game reports success. If it fails, **no bit is set in memory**,
   the ending screen shows `Archive save failed - DEL: retry`, and `DEL`
@@ -36,20 +47,26 @@ The title menu has six rows — New Game, Continue, Options, Credits,
 Engine test, **Endings** — and the Endings row needs no save at all: it
 opens on a fresh calculator with zero checkpoints.
 
-- The row label reads `Endings n/4` from the verified archive mask, or
-  `Endings n/a` when the archive cannot be trusted (damaged or an I/O
-  error), never a misleading `0/4`.
-- Inside, four rows (`CHORUS`, `ECHO`, `SILENCE`, `NIGHT WATCH`) are
-  navigable with the arrows whether or not they are unlocked. Locked
-  rows are drawn dim and **cannot be opened**: `2nd`/`ENTER` shows
-  `Not yet discovered`, or the archive's own message when the archive
-  itself is damaged or unavailable.
+- The row label reads `Endings n/5` from the verified archive mask
+  (all five bits), or `Endings n/a` when the archive cannot be trusted
+  (damaged or an I/O error), never a misleading `0/5`.
+- Inside, five rows (`CHORUS`, `ECHO`, `SILENCE`, `NIGHT WATCH`,
+  `REMEMBRANCE`) are navigable with the arrows whether or not they are
+  unlocked, with the cursor wrapping `5 → 1` and back; `last_row` and
+  the archived-row validation know about row 5. Locked rows are drawn
+  dim and **cannot be opened**: `2nd`/`ENTER` shows `Not yet discovered`,
+  or the archive's own message when the archive itself is damaged or
+  unavailable.
 - An unlocked row opens the **archived view**: the original ending
-  title, its two lines and the neutral Tide Bell art. It is strictly
-  read-only — it never shows the live letter state or the live spared
-  statistics, never writes anything, and `DEL`, `2nd`/`ENTER` or
-  `CLEAR` returns to the same gallery row. From there `DEL`/`CLEAR`
-  returns to the title with the Endings row selected.
+  title, its two lines and the neutral art. It is strictly read-only —
+  it never shows the live letter state or the live spared statistics,
+  never writes anything, and `DEL`, `2nd`/`ENTER` or `CLEAR` returns to
+  the same gallery row. From there `DEL`/`CLEAR` returns to the title
+  with the Endings row selected. The REMEMBRANCE archived view is the
+  same neutral Tide Bell composition as its live view with the
+  `From the archive` caption instead of the live `Voices: n / 5` line
+  and no failure band — live and archived differ only where the spec
+  allows.
 - The gallery holds no player state: opening it, moving through it and
   leaving it change zero bytes of `Player`.
 
@@ -67,7 +84,7 @@ one **7-byte record**:
 | 1 | 1 | Magic `'E'` |
 | 2 | 1 | Format version, currently `1` |
 | 3 | 1 | Sequence number, 0–255 |
-| 4 | 1 | Ending mask, low four bits only |
+| 4 | 1 | Ending mask, low five bits (`0x0f` → `0x1f` in 8.2); bits 5–7 invalid |
 | 5 | 2 | CRC-16/CCITT, little-endian |
 
 The CRC uses the same parameters as the player checkpoint (poly
@@ -94,9 +111,11 @@ are ordered by that sequence.
   is reported as an I/O error, **never as a missing archive**, and a
   failed write never reports success. The caller's mask is only updated
   on verified success.
-- Bad magic, wrong version, wrong length, unsupported mask bits or a
-  broken CRC mark that copy damaged; a zero-length copy is damaged, not
-  absent.
+- Bad magic, wrong version, wrong length, unsupported mask bits
+  (anything outside `CACHE`-free `0x1f` — bits 5, 6 and 7) or a broken
+  CRC mark that copy damaged; a zero-length copy is damaged, not
+  absent. Old four-ending records (mask ≤ `0x0f`) load unchanged with
+  no migration.
 
 ## Why the save format stays version 1
 
@@ -106,7 +125,7 @@ existing save and mix two unrelated lifetimes (one run versus all
 runs). Keeping `Player` at 12 bytes and the save at version 1 means
 1.0–5.2 checkpoints and the new archive can never corrupt each other,
 and deleting `SFCETA`/`SFCETB` (or all RAM) simply returns the gallery
-to `Endings 0/4` without touching a save.
+to `Endings 0/5` without touching a save.
 
 ## Backups
 

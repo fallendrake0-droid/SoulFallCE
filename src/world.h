@@ -9,7 +9,8 @@ enum Direction { WEST, EAST, NORTH, SOUTH };
 enum Keeper { CLACK, BRIAR, NIB, GALE, VESPER, KEEPERS };
 enum Tile {
     EMPTY, ROCK, TREES, CRYSTALS, WATER, HOUSE, COLUMN,
-    BOARD, PIP, FEN, SPRING, CACHE, RAIN, BUDDING, FLOWER, KEEPER, BELL,
+    BOARD, PIP, FEN, SPRING, CACHE, RAIN, BUDDING, FLOWER,
+    MEMORY, KEEPER, BELL,
     EXIT_W, EXIT_E, EXIT_N, EXIT_S
 };
 enum Charm { NONE, SHELL, LENS };
@@ -20,10 +21,19 @@ enum Item { BUN, TEA, ITEMS };
 #define ALL_KEEPERS (BIT(KEEPERS) - 1)
 #define BRANCHES (BIT(BRIAR) | BIT(NIB))
 #define CACHE_ROOMS (BIT(BEACH) | BIT(LOCKS) | BIT(GROTTO) | BIT(STAIR))
+/* The three memory fragments (Phase 8) share the old caches byte at
+   offset 8. Cache bits keep their 1.0 positions; the three free bits
+   become the echoes, and bit 7 stays reserved and invalid. */
+#define MEMORY_KEEL BIT(2)
+#define MEMORY_LANTERN BIT(3)
+#define MEMORY_DAWN BIT(6)
+#define MEMORY_FLAGS (MEMORY_KEEL | MEMORY_LANTERN | MEMORY_DAWN)
+/* Every progress bit the save validator may accept. */
+#define PROGRESS_FLAGS (CACHE_ROOMS | MEMORY_FLAGS)
 
 typedef struct {
     uint8_t room, x, y, hp, stock[ITEMS];
-    uint8_t cleared, spared, caches, letter, tune, charm;
+    uint8_t cleared, spared, progress, letter, tune, charm;
 } Player;
 
 /* One 3-byte rectangle per feature, in 16 px tiles. Positions are relative
@@ -76,6 +86,12 @@ enum JournalKeeperState {
 uint8_t journal_keeper_state(const Player *player, uint8_t keeper);
 /* Popcount of the player's cache bits restricted to CACHE_ROOMS. */
 uint8_t journal_cache_count(const Player *player);
+/* Phase 8: the three memory fragments. room_memory_bit maps a room to
+   its fragment flag (0 when the room has none); journal_memory_count
+   counts only MEMORY_FLAGS, so caches and echoes never mix. Both are
+   pure and fail safe on NULL or invalid input. */
+uint8_t room_memory_bit(uint8_t room);
+uint8_t journal_memory_count(const Player *player);
 void world_step(uint8_t keys, uint8_t press);
 uint8_t nearby(void);
 const char *target_name(uint8_t tile);

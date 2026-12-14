@@ -57,6 +57,9 @@ def main():
     files["docs/MAP.md"] = Path("docs/MAP.md").read_bytes()
     files["docs/ARCHIVE.md"] = Path("docs/ARCHIVE.md").read_bytes()
     files["docs/JOURNAL.md"] = Path("docs/JOURNAL.md").read_bytes()
+    # Phase 8: the echoes report documents the fragments, the fifth
+    # ending and the save/archive compatibility rules.
+    files["docs/ECHOES.md"] = Path("docs/ECHOES.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

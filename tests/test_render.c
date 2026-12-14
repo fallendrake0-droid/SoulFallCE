@@ -47,7 +47,7 @@ static void paint(void) {
            to the field or rebuilding it after pause. HP changes at once. */
         const Game *last = &shots[count - 1].state;
         if (last->scene == FIELD || last->scene == TALK) {
-            state->p.caches = last->p.caches;
+            state->p.progress = last->p.progress;
             state->p.tune = last->p.tune;
         }
     }
@@ -205,7 +205,7 @@ static void menus(void) {
     new_game();
     game.p.hp = 1;
     game.p.letter = DELIVERED;
-    game.p.caches = BIT(GROTTO);
+    game.p.progress = BIT(GROTTO);
     paint();
     press(CLEAR); press(DOWN); press(DOWN); press(OK);
     assert(game.scene == PACK);
@@ -269,11 +269,12 @@ static void gallery_view(void) {
     assert(box_count(SUN, 90, 15, 230, 32) > 40);          /* ENDINGS heading */
     assert(box_count(DENIM, 36, 44, 284, 45) == 248);      /* panel border */
     assert(box_count(FOAM, 8, 224, 312, 232) > 40);        /* gallery footer */
-    assert(box_count(HAZE, 82, 97, 250, 105) > 20);        /* ECHO locked */
-    assert(box_count(IVORY, 82, 118, 250, 126) > 20);      /* SILENCE unlocked */
+    /* Phase 8: five rows at y62 + 19*i; row labels sit at y+6. */
+    assert(box_count(HAZE, 82, 87, 250, 95) > 20);         /* ECHO locked */
+    assert(box_count(IVORY, 82, 106, 250, 114) > 20);      /* SILENCE unlocked */
     press(DOWN); /* first cursor change completes the page swap */
     assert(game.scene == GALLERY && game.row == 1);
-    assert(box_count(SUN, 61, 91, 259, 109) > 2000);       /* selected row 2 */
+    assert(box_count(SUN, 61, 81, 259, 99) > 2000);        /* selected row 2 */
 
     /* A locked row explains itself instead of opening. */
     press(OK);
@@ -437,7 +438,22 @@ static void journal_view(void) {
     assert(box_count(IVORY, 44, 196, 276, 198) == 0);
     assert(box_count(LILAC, 36, 196, 284, 198) == 0);
     assert(box_count(DENIM, 40, 196, 280, 198) == 0);
-    assert(box_count(IVORY, 196, 158, 280, 196) == 0);
+    /* Phase 8: the echo block replaces the old quiet band at
+       y158..192 (the star-suppression guard moves to y193..195). */
+    assert(box_count(LILAC, 196, 158, 244, 165) > 30);     /* Echoes label */
+    assert(box_count(IVORY, 247, 158, 271, 165) > 15);     /* 0/3 count */
+    assert(box_count(IVORY, 196, 165, 225, 172) > 20);     /* Keel */
+    assert(box_count(WINE, 231, 165, 281, 172) > 20);      /* missing */
+    assert(box_count(IVORY, 196, 172, 251, 179) > 30);     /* Lantern */
+    assert(box_count(WINE, 200, 179, 250, 186) > 20);      /* missing */
+    assert(box_count(IVORY, 196, 186, 228, 193) > 20);     /* Dawn */
+    assert(box_count(WINE, 231, 186, 281, 193) > 20);      /* missing */
+    assert(box_count(MINT, 231, 165, 281, 172) == 0);      /* no false found */
+    /* The rows below the block stay quiet: in-panel stars never
+       appear between the last line and the divider. */
+    assert(box_count(IVORY, 196, 193, 280, 196) == 0);
+    assert(box_count(LILAC, 196, 193, 280, 196) == 0);
+    assert(box_count(DENIM, 196, 193, 280, 196) == 0);
 
     /* An idle journal frame redraws nothing at all. */
     press(0);
@@ -481,7 +497,7 @@ static void journal_view(void) {
         uint8_t bits = 0;
         for (uint8_t i = 0; i < 4; ++i)
             if (m & (1u << i)) bits |= (uint8_t)BIT(cache_rooms[i]);
-        game.p.caches = bits;
+        game.p.progress = bits;
         game.redraw = FULL;
         paint();
         for (unsigned i = 0; i < 4; ++i) {
@@ -494,8 +510,38 @@ static void journal_view(void) {
         assert(box_count(IVORY, 104, 98, 132, 106) > 15); /* n/4 total */
     }
 
+    /* All eight memory-flag combinations: the count line and each
+       fragment's found/missing word track the live progress byte,
+       while the four-cache total above never moves off 4/4. */
+    static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+    for (uint8_t m = 0; m < 8; ++m) {
+        uint8_t bits = 0x33; /* every cache found, echoes vary */
+        uint8_t expect = 0;
+        for (uint8_t i = 0; i < 3; ++i)
+            if (m & (1u << i)) {
+                bits |= mbits[i];
+                ++expect;
+            }
+        game.p.progress = bits;
+        game.redraw = FULL;
+        paint();
+        int nw = (int)gfx_GetStringWidth(expect == 3 ? "3/3" :
+                                          expect == 2 ? "2/3" :
+                                          expect == 1 ? "1/3" : "0/3");
+        assert(box_count(IVORY, 247, 158, 247 + nw, 165) > 15);
+        assert(box_count(IVORY, 104, 98, 132, 106) > 15);  /* caches 4/4 */
+        for (uint8_t i = 0; i < 3; ++i) {
+            bool held = (m & (1u << i)) != 0;
+            int y = i == 0 ? 165 : i == 1 ? 179 : 186;
+            int x0 = i == 1 ? 200 : 231;
+            int x1 = i == 1 ? 250 : 281;
+            assert(box_count(held ? MINT : WINE, x0, y, x1, y + 7) > 20);
+            assert(box_count(held ? WINE : MINT, x0, y, x1, y + 7) == 0);
+        }
+    }
+
     /* Lens unlocks with the Ink Grotto cache; equipped shows in gold. */
-    game.p.caches = BIT(GROTTO);
+    game.p.progress = BIT(GROTTO);
     game.redraw = FULL;
     paint();
     assert(box_count(MINT, 104, 158, 170, 166) > 20);      /* Lens unlocked */
@@ -589,9 +635,10 @@ static void near_tile(uint8_t room, uint8_t tile) {
 
 static void dialogue(void) {
     static const uint8_t scenes[][2] = {
-        {BEACH, PIP}, {LOCKS, BOARD}, {QUAY, SPRING}, {QUAY, FEN},
+        {BEACH, PIP}, {BEACH, MEMORY}, {LOCKS, BOARD}, {QUAY, SPRING},
+        {QUAY, FEN}, {QUAY, MEMORY},
         {WOOD, RAIN}, {WOOD, BUDDING}, {WOOD, FLOWER}, {GROTTO, CACHE},
-        {STAIR, CACHE}, {CROWN, BELL}
+        {GROTTO, MEMORY}, {STAIR, CACHE}, {CROWN, BELL}
     };
     for (unsigned i = 0; i < sizeof scenes / sizeof scenes[0]; ++i) {
         for (int instant = 0; instant <= 1; ++instant) {
@@ -637,7 +684,7 @@ static void dialogue(void) {
     paint();
     while (game.talk.shown < game.talk.length) press(0);
     compare();
-    puts("ok: seven rooms, final reveal, spring, chimes, chests, resume and long text");
+    puts("ok: seven rooms, three echoes, final reveal, spring, chimes, chests, resume and long text");
 }
 
 static void combat(void) {
@@ -752,6 +799,208 @@ static void faces(void) {
     puts("ok: four-direction hero on the field across all walk frames");
 }
 
+/* Phase 8: the three fragments on the real renderer and the fifth
+   ending. compare() tears the session down, so each segment re-opens
+   with start() and ends with its own compare(). */
+static void echo_beach(void) {
+    /* The fragment glyph is drawn at the standard feature origin:
+       (TILE_X + 32, TILE_Y + 40). Wreck Beach (5,6) puts it at
+       (112,136): gold frame, sun star and ink fill while it waits. */
+    enum { GX = 112, GY = 136 };
+    start();
+    near_tile(BEACH, MEMORY); /* approach from above, facing unchanged */
+    game.settings = INSTANT;
+    paint();
+    assert(lcd[(GY + 1) * GFX_LCD_WIDTH + (GX + 1)] == GOLD);  /* frame */
+    assert(lcd[(GY + 8) * GFX_LCD_WIDTH + (GX + 8)] == SUN);   /* star */
+    assert(lcd[(GY + 4) * GFX_LCD_WIDTH + (GX + 4)] == INK);   /* fill */
+    assert(box_count(SUN, 10, 225, 120, 233) > 40);            /* 2nd: Memory */
+    assert(!game.p.progress);
+
+    /* First interaction grants the Keel echo exactly once. */
+    press(OK);
+    assert(game.scene == TALK && (game.p.progress & MEMORY_KEEL));
+    while (game.talk.shown < game.talk.length) press(0);
+    press(OK);
+    assert(game.scene == FIELD && (game.p.progress & MEMORY_KEEL));
+
+    /* Re-interaction re-reads and grants nothing new. */
+    paint();
+    press(OK);
+    assert(game.scene == TALK && (game.p.progress & MEMORY_KEEL));
+    while (game.talk.shown < game.talk.length) press(0);
+    press(OK);
+    assert(game.scene == FIELD && (game.p.progress & MEMORY_KEEL));
+
+    /* Collected: the glyph goes dim (night fill, denim frame, haze
+       star) — collected never looks available. */
+    paint();
+    assert(lcd[(GY + 1) * GFX_LCD_WIDTH + (GX + 1)] == NIGHT);
+    assert(lcd[(GY + 3) * GFX_LCD_WIDTH + (GX + 3)] == DENIM);
+    assert(lcd[(GY + 8) * GFX_LCD_WIDTH + (GX + 8)] == HAZE);
+    assert(lcd[(GY + 4) * GFX_LCD_WIDTH + (GX + 4)] == NIGHT);
+    assert(box_count(SUN, 10, 225, 120, 233) > 40);            /* prompt */
+    compare();
+}
+
+/* The Journal reads the live byte: Keel found, the other two missing,
+   the four-cache total untouched at 0/4. */
+static void echo_journal(void) {
+    start();
+    new_game();
+    game.settings = INSTANT;
+    game.p.progress = MEMORY_KEEL;
+    paint();
+    press(CLEAR);
+    press(DOWN); /* pause row 2: Map */
+    press(OK);
+    assert(game.scene == ATLAS);
+    press(OK);   /* field journal */
+    assert(game.scene == JOURNAL);
+    paint();
+    assert(box_count(MINT, 231, 165, 281, 172) > 20);     /* Keel found */
+    assert(box_count(WINE, 200, 179, 250, 186) > 20);     /* Lantern missing */
+    assert(box_count(WINE, 231, 186, 281, 193) > 20);     /* Dawn missing */
+    assert(box_count(IVORY, 247, 158, 271, 165) > 15);    /* 1/3 */
+    assert(box_count(IVORY, 104, 98, 132, 106) > 15);     /* caches 0/4 */
+    press(BACK);
+    assert(game.scene == ATLAS);
+    press(BACK);
+    assert(game.scene == PAUSED && game.row == 1);
+    press(UP); press(OK);
+    assert(game.scene == FIELD);
+    compare();
+}
+
+/* Lamplow (8,2) and Ink Grotto (4,2): same glyph scheme. near_tile
+   restarts the game, so each fragment is proven on its own run. */
+static void echo_others(void) {
+    start();
+    near_tile(QUAY, MEMORY);
+    game.settings = INSTANT;
+    paint();
+    assert(lcd[73 * GFX_LCD_WIDTH + 161] == GOLD);        /* undiscovered */
+    assert(lcd[80 * GFX_LCD_WIDTH + 168] == SUN);
+    press(OK);
+    while (game.talk.shown < game.talk.length) press(0);
+    press(OK);
+    assert(game.scene == FIELD && (game.p.progress & MEMORY_LANTERN));
+    paint();
+    assert(lcd[73 * GFX_LCD_WIDTH + 161] == NIGHT);       /* collected */
+    assert(lcd[80 * GFX_LCD_WIDTH + 168] == HAZE);
+
+    near_tile(GROTTO, MEMORY);
+    game.settings = INSTANT;
+    paint();
+    assert(lcd[73 * GFX_LCD_WIDTH + 97] == GOLD);
+    assert(lcd[80 * GFX_LCD_WIDTH + 104] == SUN);
+    press(OK);
+    while (game.talk.shown < game.talk.length) press(0);
+    press(OK);
+    assert(game.scene == FIELD && (game.p.progress & MEMORY_DAWN));
+    paint();
+    assert(lcd[73 * GFX_LCD_WIDTH + 97] == NIGHT);
+    assert(lcd[80 * GFX_LCD_WIDTH + 104] == HAZE);
+    compare();
+}
+
+/* The fifth ending decision through the real TALK interaction, the
+   failed-store retry, and the five-row gallery (navigation, wrap,
+   locks, and REMEMBRANCE live vs archived). */
+static void echo_endings(void) {
+    start();
+    new_game();
+    game.p.cleared = ALL_KEEPERS;
+    game.p.spared = ALL_KEEPERS;
+    game.p.tune = 3;
+    game.p.progress = MEMORY_FLAGS;
+    #define FINAL_RING(stay, want) do {                                      \
+        game.talk.page = "x";                                               \
+        game.talk.length = 1;                                               \
+        game.talk.shown = 1;                                                \
+        game.talk.choice = FINAL;                                           \
+        game.talk.speaker = "Tide Bell";                                    \
+        game.talk.face = CHIME;                                             \
+        game.row = (stay) ? 1 : 0;                                          \
+        game.scene = TALK;                                                  \
+        press(OK);                                                          \
+        assert(game.scene == ENDING && game.end_origin == END_LIVE);       \
+        assert(game.ending == (want));                                      \
+    } while (0)
+    FINAL_RING(true, WATCH);          /* Stay always watches */
+    FINAL_RING(false, REMEMBRANCE);   /* all three echoes, all spared */
+
+    /* Without the echoes the old peaceful path still ends in CHORUS. */
+    game.p.progress = 0;
+    FINAL_RING(false, CHORUS);
+
+    /* A live ending whose store failed (the stub always fails here)
+       retries in place on BACK and only CLEAR leaves. */
+    game.p.progress = MEMORY_FLAGS;
+    FINAL_RING(false, REMEMBRANCE);
+    assert(!game.end_stored);
+    paint();
+    /* Live: the failed-store band says so on every paint. */
+    assert(box_count(PEACH, 48, 193, 272, 202) > 10);
+    press(BACK); /* retry: the stub fails again, screen stays */
+    assert(game.scene == ENDING && !game.end_stored);
+    press(CLEAR); /* leave without claiming the ending was stored */
+    assert(game.scene == TITLE);
+
+    /* --- Five gallery rows: navigation, wrap, locks, and row 5. --- */
+    game.scene = GALLERY;
+    game.row = 4;
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = BIT(REMEMBRANCE);
+    game.notice = 0;
+    game.redraw = FULL;
+    paint();
+    /* Row 5 is the selected row: its label draws in INK on the sun
+       bar, while the locked rows stay HAZE. */
+    assert(box_count(INK, 82, 144, 250, 152) > 20);       /* REMEMBRANCE */
+    assert(box_count(HAZE, 82, 87, 250, 95) > 20);        /* ECHO locked */
+    assert(box_count(HAZE, 82, 125, 250, 133) > 20);      /* WATCH locked */
+    press(DOWN); /* wrap 4 -> 0 */
+    assert(game.scene == GALLERY && game.row == 0);
+    press(UP);   /* 0 -> 4 */
+    assert(game.row == 4);
+    assert(box_count(SUN, 61, 138, 259, 156) > 2000);     /* selected */
+    press(OK);
+    assert(game.scene == ENDING && game.ending == REMEMBRANCE);
+    assert(game.end_origin == END_GALLERY);
+    /* Archived: strictly the neutral note — no live failure band, and
+       the archive caption (not the live voices count) fills the row. */
+    paint();
+    assert(box_count(PEACH, 48, 193, 272, 202) == 0);
+    int aw = (int)gfx_GetStringWidth("From the archive");
+    assert(box_count(LILAC, 184 + aw - 22, 171, 184 + aw, 179) > 3);
+    press(BACK);
+    assert(game.scene == GALLERY && game.row == 4);
+
+    /* A locked row 5 explains itself instead of opening. The label
+       reads HAZE while unselected (the selected style would win), so
+       park the cursor on row 1 for the probe, then walk down. */
+    game.archive_mask = 0;
+    game.row = 0;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(HAZE, 82, 144, 250, 152) > 20);      /* not discovered */
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == 4);
+    press(OK);
+    assert(game.scene == GALLERY && game.notice);
+    assert(box_count(PEACH, 60, 161, 260, 169) > 30);
+    compare();
+}
+
+static void echoes_view(void) {
+    echo_beach();
+    echo_journal();
+    echo_others();
+    echo_endings();
+    puts("ok: fragment appearances, live journal echoes, live and archived REMEMBRANCE, five rows");
+}
+
 int main(void) {
     assets();
     counter();
@@ -759,6 +1008,7 @@ int main(void) {
     gallery_view();
     atlas_view();
     journal_view();
+    echoes_view();
     walking();
     faces();
     dialogue();

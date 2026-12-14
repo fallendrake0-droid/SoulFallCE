@@ -1,12 +1,14 @@
 # SoulFallCE Field Journal
 
-**Phase 7** adds a read-only **Field Journal** to the pause → map route.
-It summarises the live adventure — current room and objective, Pip's
-letter, the Bellwood chimes, the four treasure caches, the two charms,
-the pack, HP and all five keepers — straight from the twelve-byte
-`Player` and the world tables. Nothing about the seven-room world, the
-four endings, the ending archive, the checkpoints, the battle system,
-the movement or the world map changes.
+**Phase 7** adds a read-only **Field Journal** to the pause → map route;
+**Phase 8** keeps the route and every Phase 7 guarantee and adds a compact
+**Echoes** block. It summarises the live adventure — current room and
+objective, Pip's letter, the Bellwood chimes, the four treasure caches,
+the three memory echoes, the two charms, the pack, HP and all five
+keepers — straight from the twelve-byte `Player` and the world tables.
+Nothing about the seven-room world, the five endings, the ending
+archive, the checkpoints, the battle system, the movement or the world
+map changes.
 
 All numbers below come from the Debian host build. **No physical
 calculator and no TI-OS ROM were used**; see the unverified list at the
@@ -47,9 +49,9 @@ game.
 | --- | --- | --- |
 | Letter | `player.letter` | `Not carried` (`UNSENT`), `Carried` (`CARRIED`), `Delivered` (`DELIVERED`) |
 | Chimes | `player.tune` | `0/3` … `3/3` — the Rain, Bud and Flower puzzle in its required order; a wrong note resets the real counter, and the journal shows the real counter |
-| Caches | `player.caches` ∩ `CACHE_ROOMS` | `0/4` … `4/4`, then one line per cache room — **Beach, Locks, Grotto, Stair** — reading `found` (mint) or `missing` (wine) |
+| Caches | `player.progress` ∩ `CACHE_ROOMS` | `0/4` … `4/4`, then one line per cache room — **Beach, Locks, Grotto, Stair** — reading `found` (mint) or `missing` (wine) |
 | Shell | `player.letter` | `unlocked` exactly when Fen has the letter (`DELIVERED`), else `locked` |
-| Lens | `player.caches` bit `BIT(GROTTO)` | `unlocked` exactly with the Ink Grotto cache, else `locked` |
+| Lens | `player.progress` bit `BIT(GROTTO)` | `unlocked` exactly with the Ink Grotto cache, else `locked` |
 | Charm | `player.charm` | `None`, `Shell` or `Lens` — the **currently equipped** charm, in gold |
 | Pack | `player.stock[BUN]`, `player.stock[TEA]` | live Brine bun and Glow tea counts |
 | HP | `player.hp`, `max_hp()` | current and maximum, from the same `max_hp()` the battle HUD uses |
@@ -66,10 +68,29 @@ derived from the `cleared` and `spared` bitmasks:
 A spared keeper is also cleared, so the spared test is applied first.
 There is no fourth state and no duplicate copy of any flag.
 
+**Echoes (Phase 8).** Below the keeper statuses, a compact block fills
+the quiet band at y158..192 on the right-hand side (x196..281):
+
+| Line | Source | Values |
+| --- | --- | --- |
+| `Echoes` (LILAC) + count (IVORY at x247) | `journal_memory_count()` | `0/3` … `3/3` |
+| `Keel` (IVORY) + status at x231 | `player.progress` ∩ `MEMORY_KEEL` | `found` (mint) or `missing` (wine) |
+| `Lantern` (IVORY) + status on the indented line below (x200) | `player.progress` ∩ `MEMORY_LANTERN` | `found` / `missing` |
+| `Dawn` (IVORY) + status at x231 | `player.progress` ∩ `MEMORY_DAWN` | `found` / `missing` |
+
+`Lantern` is the longest name, so its status sits on the line beneath
+it — that is what keeps `missing` inside the panel without touching
+the keepers above, the divider below or the gutter to the left. The
+count only ever counts `MEMORY_FLAGS`, so the four-cache total on the
+left can never be inflated by echoes (and vice versa); all eight
+combinations render the exact labels. Like everything else in the
+journal it is recomputed from the live `Player` on every open — no
+second copy, no checkpoint, no writes.
+
 ## Pure helpers
 
-`world.c` exposes two small pure functions used by the journal and its
-tests:
+`world.c` exposes three small pure functions used by the journal and
+its tests:
 
 ```c
 enum JournalKeeperState {
@@ -77,18 +98,21 @@ enum JournalKeeperState {
 };
 uint8_t journal_keeper_state(const Player *player, uint8_t keeper);
 uint8_t journal_cache_count(const Player *player);
+uint8_t journal_memory_count(const Player *player);
 ```
 
 They never modify the game or the player, never allocate, and fail
 safely on a NULL player or an out-of-range keeper id. The cache count
-is a popcount of `player.caches & CACHE_ROOMS` — bits outside
-`CACHE_ROOMS` can never inflate it.
+is a popcount of `player.progress & CACHE_ROOMS` — bits outside
+`CACHE_ROOMS` (including every echo bit) can never inflate it. The
+memory count is a popcount of `player.progress & MEMORY_FLAGS` — cache
+bits can never inflate it either.
 
 ## Why the journal is read-only — and needs no save
 
 Opening, viewing and closing the journal changes **no byte of
 `Player`**: not the room, coordinates, HP, inventory, keeper flags,
-cache flags, letter, chime progress or charm. It writes no checkpoint,
+cache flags, echo flags, letter, chime progress or charm. It writes no checkpoint,
 touches no ending-archive AppVar and creates no new AppVar. The display
 is computed from the live `Player` every time the screen is drawn, so
 it always shows the current state — never a stale snapshot — and the
@@ -100,14 +124,22 @@ file**. It is a view, like the world map.
 
 ## Why the save and archive formats are unchanged
 
-Phase 7 does not touch persistence:
+Phase 8 renames one field and widens one mask — nothing else:
 
 - `sizeof(Player)` stays **12 bytes**, every field offset is unchanged,
-  and `SAVE_VERSION` stays **1** — the same `SFCEVA`/`SFCEVB`
-  checkpoints written by 1.0 through 6.2 load as always.
+  and `SAVE_VERSION` stays **1**. The byte-8 field is now called
+  `progress` at the source level (it was `caches`); its cache bits keep
+  their meaning and the three echo bits live in the same byte. The same
+  `SFCEVA`/`SFCEVB` checkpoints written by 1.0 through 7.2 load as
+  always — an older checkpoint simply carries zero in the echo bits.
+  (An 8.2 checkpoint that *does* carry echo bits is rejected by 1.0–7.2
+  binaries as reserved: compatibility is one-way. See
+  [ECHOES.md](ECHOES.md).)
 - The ending archive keeps its exact seven-byte record in
-  `SFCETA`/`SFCETB`: magic, version 1, sequence, four mask bits and the
+  `SFCETA`/`SFCETB`: magic, version 1, sequence, mask bits and the
   little-endian CRC-16/CCITT, with the same two-copy recovery rules.
+  Only the valid mask grew, from `0x0f` to `0x1f`, to admit the fifth
+  ending's bit.
 - No journal field is added to `Player`, the checkpoint or the archive,
   and no third archive exists.
 
@@ -116,7 +148,7 @@ The journal simply reads bytes that already exist.
 ## Tests
 
 `make test` / `make check` (host, GCC with AddressSanitizer and
-UndefinedBehaviorSanitizer) run **30 groups**: all 28 from Phase 6 plus
+UndefinedBehaviorSanitizer) run **34 groups**: all 30 from Phase 7 plus
 
 - **journal route, scene guards, helpers and read-only progress** —
   pause → map → journal → back (both DEL and CLEAR), Map row restored,
@@ -132,9 +164,12 @@ UndefinedBehaviorSanitizer) run **30 groups**: all 28 from Phase 6 plus
   letter words across all three states, all four chime values, all 16
   cache found/missing layouts, charm unlock and equipped states, live
   pack and HP, all five keeper names and states in wine/gold/mint,
-  column-gutter and panel-boundary probes, an idle frame that draws
-  nothing, a byte-identical map after the round trip, and
-  cold-repaint equality for every frame through `compare()`.
+  **all eight echo-flag combinations with the exact `0/3 … 3/3` count
+  and per-fragment found/missing words while the cache total stays
+  `4/4`**, column-gutter and panel-boundary probes, the quiet band
+  under the echo block, an idle frame that draws nothing, a
+  byte-identical map after the round trip, and cold-repaint equality
+  for every frame through `compare()`.
 
 GCC's static analyzer is also run at `-O1` and `-O2`, and the native
 release/debug builds must pass `tools/verify.py`.

@@ -15,7 +15,8 @@ enum Scene {
 };
 /* Title menu rows. The Endings row is the archive view and needs no save. */
 enum { TEST_ROW = 4, GALLERY_ROW = 5, TITLE_ROWS = 6 };
-enum Ending { CHORUS, ECHO, SILENCE, WATCH };
+/* Numeric ids double as gallery rows and archive bits 0..4. */
+enum Ending { CHORUS, ECHO, SILENCE, WATCH, REMEMBRANCE };
 /* Where the current ENDING view came from. A live ending keeps the live
    Player statistics; an archived one is strictly read-only and renders
    from the archived neutral presentation instead. */

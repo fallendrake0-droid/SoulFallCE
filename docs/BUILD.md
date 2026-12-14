@@ -1,6 +1,6 @@
-# Building SoulFallCE 7.2
+# Building SoulFallCE 8.2
 
-This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-7.2.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 4 movement report](MOVEMENT.md), [Phase 3 renderer report](GRAPHICS.md) and [engine notes](ENGINE.md) record the build environment, tests and limits of the measurements.
+This builds a **native TI-84 Plus CE** program for **TI-OS 5.3.6.0022**, not an executable for the computer. To play without compiling, use the [player ZIP](../release/SoulFallCE-8.2.zip) and [transfer instructions](../README.md#install-on-a-ti-84-plus-ce). The [Phase 4 movement report](MOVEMENT.md), [Phase 3 renderer report](GRAPHICS.md) and [engine notes](ENGINE.md) record the build environment, tests and limits of the measurements.
 
 ## Install CEdev on Debian Linux
 
@@ -26,7 +26,7 @@ Use the [official v13.0 Linux release](https://github.com/CE-Programming/toolcha
 )
 ```
 
-Stop on any error. If the download is blocked, obtain the same release asset on a network that can follow GitHub's release redirects, copy it to Linux files and verify the same SHA-256 **before** extracting. Do not run the compiler as root. Repeat the `export` in each new terminal:
+Stop on any error. If the download is blocked, obtain the same release asset on a network that can follow GitHub's release redirects, copy it to Linux files and verify the same SHA-256 **before** extracting. **Phase 8 note:** on the release host the asset redirect was unreachable, so the 8.2 binaries were rebuilt from source instead — `CE-Programming/llvm-project` branch `z80-15.0.7` for `ez80-clang`/`ez80-link` (CI configure flags, `Target: ez80`, health-checked with `ez80-clang -S`) and `CE-Programming/toolchain` tag `v13.0` with every nested dependency pinned to its submodule SHA, installed with `make all && make install DESTDIR=/opt/`. The exact revisions are recorded in [ENGINE.md](ENGINE.md#native-build-and-memory); the resulting installation satisfies the same `cedev-config --version` = `v13.0` and `ez80-clang --version` = Clang 15.0.7 / `Target: ez80` checks below. Do not run the compiler as root. Repeat the `export` in each new terminal:
 
 ```sh
 export PATH="$HOME/ce-sdk-13/CEdev/bin:$PATH"
@@ -43,9 +43,9 @@ Expect `v13.0`, the corresponding `CEdev` root and `meta/makefile.mk`, and Clang
 Use the checkout containing `Makefile`, `VERSION`, `src/` and `tools/`. If you downloaded the ZIP instead, run the following from the directory containing it:
 
 ```sh
-unzip SoulFallCE-7.2.zip -d SoulFallCE-7.2
-(cd SoulFallCE-7.2 && sha256sum -c SHA256SUMS)
-cd SoulFallCE-7.2/source
+unzip SoulFallCE-8.2.zip -d SoulFallCE-8.2
+(cd SoulFallCE-8.2 && sha256sum -c SHA256SUMS)
+cd SoulFallCE-8.2/source
 ```
 
 From either source root, run:
@@ -70,7 +70,7 @@ sha256sum bin/SOULFALLCE.8xp bin/debug/SOULFALLCE.8xp
 | `make test` / `make check` | GCC host assertions with AddressSanitizer and UndefinedBehaviorSanitizer. No CEdev, calculator or ROM required. |
 | `make test-rom` | Builds and verifies release first, then runs CEdev's CEmu autotester with your own ROM (below). This was the `test` target in 1.1. |
 
-`clean` also works without CEdev. `make test` runs the runtime and game logic in `build/check`. Only the host compiler sees `tests/fakes/` (clock, KeypadC, FileIOC and GraphX) and the rendering hooks in `tests/test_engine.c`. The 30 groups cover lifecycle and failure paths, scan and draw counts, all pairs of nine-key snapshots, wraparound, pacing, test and adventure pause/resume, invalid cursors and scene data, menus, dialogue, movement, the full four-direction facing and walk-cycle suite, seven dodge patterns, all four endings, damaged or interrupted saves, the ending-archive integrity and recovery paths (both AppVars, CRC and sequence validation, ambiguous orderings, every I/O failure), the six-row title and Endings gallery behaviour, the Field Journal route, its scene guards and pure progress helpers (all 16 cache combinations, every keeper state, byte-for-byte Player preservation), and — in `build/check-render` — renderer damage tracking, NoClip bounds, the original palette, all 25 in-image sprites (18 original plus the seven directional hero frames), both arena actor sprites, the gallery, archived-ending and journal views and 2,293 cold paints compared against incremental draws. It does not execute the CE rasterizer, the physical keypad, TI-OS or USB.
+`clean` also works without CEdev. `make test` runs the runtime and game logic in `build/check`. Only the host compiler sees `tests/fakes/` (clock, KeypadC, FileIOC and GraphX) and the rendering hooks in `tests/test_engine.c`. The 34 groups cover lifecycle and failure paths, scan and draw counts, all pairs of nine-key snapshots, wraparound, pacing, test and adventure pause/resume, invalid cursors and scene data, menus, dialogue, movement, the full four-direction facing and walk-cycle suite, seven dodge patterns, all five endings (including a full REMEMBRANCE playthrough), damaged or interrupted saves, the progress-byte contract (`sizeof(Player)` 12, `progress` at offset 8, handcrafted 7.2 records, eight echo round-trips, reserved bit 7), the ending-archive integrity and recovery paths (both AppVars, CRC and sequence validation, ambiguous orderings, every I/O failure, the fifth bit and old four-bit records), the six-row title and five-row Endings gallery behaviour, the three fragments (six collection orders, once-only grants, the full final-choice table), the Field Journal route, its scene guards and pure progress helpers (all 16 cache combinations, every keeper state, byte-for-byte Player preservation, all eight echo combinations), and — in `build/check-render` — renderer damage tracking, NoClip bounds, the original palette, all 25 in-image sprites (18 original plus the seven directional hero frames), both arena actor sprites, the gallery, archived-ending, journal and echoes views (glyph appearances, live vs archived REMEMBRANCE, five-row navigation) and 2,505 cold paints compared against incremental draws. It does not execute the CE rasterizer, the physical keypad, TI-OS or USB.
 
 **Why two names?** CEdev's `TARGET8XP` sets the computer file name. Its `NAME` supplies `convbin -n`: TI variable names have only eight bytes, so the converter rejects a ten-character name. Both builds include the icon and appear as `SOULFALL` on the device. The raw image and map retain the SDK's `SOULFALL` base name. Only transfer **one** `.8xp` and the four AppVars. `.bin` is the linker image; `.map` lists hexadecimal section sizes and symbols. CEdev v13 uses `-g0` even for debug, so do not expect source-level stepping from `.debug`.
 
@@ -84,7 +84,7 @@ grep -E '^\.(text|rodata|data|bss) ' bin/SOULFALL.map
 sort -k2,2nr obj/src/*.su | head -10
 ```
 
-For the standard 30 Hz build expect **21,312 B** release and **40,149 B** debug. The [runtime report](ENGINE.md) includes hashes, section lengths and the stack/memory interpretation. The verifier runs automatically on native builds, including an up-to-date one. It checks the single-program container, lengths, name, type, RAM flag, native marker, jump, icon header, version and TI checksum. It compares the uncompressed bytes or decoded ZX0 stream with the linker image and checks the v13 decompression code, addresses and sizes. It is **not** an emulator. `.su` lists individual compiler stack frames, not the deepest call chain. A data-only file such as `enemies.c` produces no `.su`.
+For the standard 30 Hz build expect **27,431 B** release and **53,039 B** debug (8.2). The [runtime report](ENGINE.md) includes hashes, section lengths and the stack/memory interpretation. The verifier runs automatically on native builds, including an up-to-date one. It checks the single-program container, lengths, name, type, RAM flag, native marker, jump, icon header, version and TI checksum. It compares the uncompressed bytes or decoded ZX0 stream with the linker image and checks the v13 decompression code, addresses and sizes. It is **not** an emulator. `.su` lists individual compiler stack frames, not the deepest call chain. A data-only file such as `enemies.c` produces no `.su`.
 
 ### If a build fails
 
@@ -97,7 +97,7 @@ For the standard 30 Hz build expect **21,312 B** release and **40,149 B** debug.
 Use a fresh dump of your **own TI-84 Plus CE with OS 5.3.6.0022**. No ROM or saved emulator state is included. Start with no `SFCEVA` or `SFCEVB`. From a checkout:
 
 ```sh
-unzip -o release/SoulFallCE-7.2.zip 'libraries/*' -d build
+unzip -o release/SoulFallCE-8.2.zip 'libraries/*' -d build
 unset AUTOTESTER_LIBS_GROUP
 export AUTOTESTER_LIBS_DIR="$PWD/build/libraries"
 export AUTOTESTER_ROM="/absolute/path/to/your/calculator.rom"
@@ -116,9 +116,9 @@ Use the ZIP's `libraries/` directory or the extracted folder containing the indi
 
 ```sh
 make clean && make test && make
-unzip -o release/SoulFallCE-7.2.zip 'libraries/*' -d build
-python3 tools/package.py build/libraries bin/SoulFallCE-7.2.zip
-unzip -t bin/SoulFallCE-5.2.zip
+unzip -o release/SoulFallCE-8.2.zip 'libraries/*' -d build
+python3 tools/package.py build/libraries bin/SoulFallCE-8.2.zip
+unzip -t bin/SoulFallCE-8.2.zip
 ```
 
 The script verifies the program, the installation sheet version and the four pinned library hashes, then includes the relinkable source, notices and `SHA256SUMS` for the five transfer files. To check an extracted ZIP, run `sha256sum -c SHA256SUMS` at its root. See [third-party notices](../licenses/NOTICE.txt) for corresponding sources and relinking.

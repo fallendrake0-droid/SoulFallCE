@@ -21,7 +21,11 @@ enum ArchiveStatus {
    bits only ever grow, so the union is still truthful). */
 uint8_t archive_load(uint8_t *ending_mask);
 
-/* Persist one ending (0..3). Idempotent when already unlocked; on any
+/* The five valid ending bits (0..4) of format 1. Records written by
+   1.0-7.2 carry only bits 0..3 and stay valid; bits 5..7 are rejected. */
+#define ARCHIVE_VALID_MASK 0x1f
+
+/* Persist one ending (0..4). Idempotent when already unlocked; on any
    failure *ending_mask is left untouched and false is returned, so a
    failed write never marks an ending as archived. On success *ending_mask
    holds the verified record read back from storage. */

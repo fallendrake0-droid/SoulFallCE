@@ -57,7 +57,10 @@ bool option(int x, uint8_t y, int w, const char *s, uint8_t row) {
     uint8_t color = IVORY;
     if (row == game.row) {
         color = INK;
-        rect(x, y + 18, w, 2, GOLD);
+        /* One gold rule: at the gallery's 19px pitch a second row
+           would eat the next row's clear, so the bar is a single
+           line just under the selection. */
+        rect(x, y + 18, w, 1, GOLD);
         gfx_VertLine_NoClip((unsigned)x, y, 18);
         gfx_VertLine_NoClip((unsigned)(x + w - 1), y, 18);
         rect(x + 1, y, w - 2, 18, SUN);
@@ -267,17 +270,17 @@ void draw_title(Menu *old) {
         rect(171, 89, 134, 2, NIGHT);
     }
     /* The Endings label is built from fixed pieces: the count comes
-       from the verified archive mask, and an unusable archive reads
-       n/a rather than a misleading 0/4. */
+       from the verified archive mask across all five ending bits, and
+       an unusable archive reads n/a rather than a misleading 0/5. */
     static char endings[12];
     for (uint8_t i = 0; i < TITLE_ROWS; ++i) {
         const char *label = i < GALLERY_ROW ? entries[i] : "";
         if (i == GALLERY_ROW) {
             memcpy(endings, "Endings", 7);
             if (game.archive_status <= ARCHIVE_RECOVERED) {
-                endings[7] = (char)('0' + count_bits(game.archive_mask & 0x0f));
+                endings[7] = (char)('0' + count_bits(game.archive_mask & ARCHIVE_VALID_MASK));
                 endings[8] = '/';
-                endings[9] = '4';
+                endings[9] = '5';
                 endings[10] = 0;
             } else memcpy(endings + 7, " n/a", 5);
             label = endings;
@@ -318,12 +321,17 @@ void draw_credits(void) {
     footer("2nd or DEL: back");
 }
 
-/* The Endings gallery: four archive rows, strictly read-only. Locked
+/* The Endings gallery: five archive rows, strictly read-only. Locked
    rows stay navigable but read as dim; the notice line (always cleared
    first, like the ending failure band) explains a locked row or a
-   broken archive. */
+   broken archive. Phase 8 tightens the row pitch to 19 so the fifth
+   row ends at y158, clear of the notice band at y160. */
 void draw_gallery(void) {
-    static const char *const names[] = {"CHORUS", "ECHO", "SILENCE", "NIGHT WATCH"};
+    static const char *const names[] = {
+        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE"
+    };
+    _Static_assert(sizeof names / sizeof names[0] == REMEMBRANCE + 1,
+                   "One label per ending");
     /* The backdrop and frame only on a cold paint: like the pause and
        options menus, warm frames repaint rows and text over the page
        that is already there. */
@@ -334,29 +342,37 @@ void draw_gallery(void) {
         frame(36, 47, 248, 2, SUN);
         frame(36, 196, 248, 2, SUN);
     }
-    for (uint8_t i = 0; i < 4; ++i)
-        option(60, 70 + 21 * i, 200, names[i], i);
+    for (uint8_t i = 0; i <= REMEMBRANCE; ++i)
+        option(60, 62 + 19 * i, 200, names[i], i);
     footer("DEL: title    2nd: view");
     rect(60, 160, 200, 9, NIGHT);
     if (game.notice) center(160, 161, PEACH, game.notice);
 }
 
 void draw_ending(void) {
-    static const char *const names[] = {"CHORUS", "ECHO", "SILENCE", "NIGHT WATCH"};
+    static const char *const names[] = {
+        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE"
+    };
     static const char *const first[] = {
         "Five voices carry your note to sea.",
         "The bell rings with a cracked voice.",
         "The tide parts. The sun rises.",
-        "You hang your lamp in the tower."
+        "You hang your lamp in the tower.",
+        "The three memories ring with the bell."
     };
     static const char *const last[] = {
         "The stars stay up to see the sunrise.",
         "Some names come back. Some do not.",
         "Not one voice answers the morning.",
-        "One by one, the boats come home."
+        "One by one, the boats come home.",
+        "Five spared voices answer the dawn."
     };
+    _Static_assert(sizeof names / sizeof names[0] == REMEMBRANCE + 1 &&
+                   sizeof first / sizeof first[0] == REMEMBRANCE + 1 &&
+                   sizeof last / sizeof last[0] == REMEMBRANCE + 1,
+                   "One text set per ending");
     /* Never let an invalid ending id index these tables. */
-    if (game.ending > WATCH) return;
+    if (game.ending > REMEMBRANCE) return;
     beacon();
     heading(10, names[game.ending]);
     center(160, 37, IVORY, first[game.ending]);
@@ -364,9 +380,18 @@ void draw_ending(void) {
     rect(166, 89, 143, 103, INK);
     frame(169, 92, 137, 97, GOLD);
     /* Archived: the neutral original art only, never the live letter
-       state. A live ending keeps the lamp art and its statistics. */
+       state. A live ending keeps the lamp art and its statistics. The
+       fifth ending is the Tide Bell with its three echoes: the same
+       neutral composition either way, with only the caption line
+       differing between the live run and the archive. */
     bool archived = game.end_origin == END_GALLERY;
-    if (!archived && game.p.letter == DELIVERED) {
+    if (game.ending == REMEMBRANCE) {
+        sprite(LIGHT, 222, 110, 2);
+        star(200, 116, GOLD);
+        star(256, 116, GOLD);
+        star(228, 100, GOLD);
+        center(237, 153, SUN, "Three echoes");
+    } else if (!archived && game.p.letter == DELIVERED) {
         sprite(MOTH, 200, 110, 2);
         sprite(MAIL, 245, 110, 2);
         center(237, 153, SUN, "A lamp for two.");
@@ -440,7 +465,7 @@ void draw_pause(Menu *old) {
         if (!msg) {
             if (game.row == 1) msg = "See the whole island";
             else if (game.row == 3) {
-                msg = game.p.letter == DELIVERED || (game.p.caches & BIT(GROTTO)) ?
+                msg = game.p.letter == DELIVERED || (game.p.progress & BIT(GROTTO)) ?
                       "2nd: switch charm" : "Find a charm to equip it.";
             } else if (game.row == 4) msg = "Replaces last checkpoint";
             else msg = game.p.letter == CARRIED ? "Letter for Fen in Lamplow" : objective();
@@ -545,7 +570,7 @@ void draw_journal(void) {
     for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
         if (!(CACHE_ROOMS & BIT(r))) continue;
         y += 10;
-        bool found = (game.p.caches & BIT(r)) != 0;
+        bool found = (game.p.progress & BIT(r)) != 0;
         text(44, y, IVORY, atlas_labels[r]);
         text(104, y, found ? MINT : WINE, found ? "found" : "missing");
     }
@@ -554,7 +579,7 @@ void draw_journal(void) {
     text(104, y, game.p.letter == DELIVERED ? MINT : WINE,
          game.p.letter == DELIVERED ? "unlocked" : "locked");
     y += 10;
-    bool lens = (game.p.caches & BIT(GROTTO)) != 0;
+    bool lens = (game.p.progress & BIT(GROTTO)) != 0;
     text(44, y, LILAC, "Lens");
     text(104, y, lens ? MINT : WINE, lens ? "unlocked" : "locked");
     y += 10;
@@ -582,5 +607,24 @@ void draw_journal(void) {
         text(196, krows[k], IVORY, keeper_names[k]);
         if (state != JOURNAL_UNKNOWN)
             text(200, (uint8_t)(krows[k] + 8), kcolors[state], kstates[state]);
+    }
+
+    /* Phase 8: the three echoes, a compact block below the keeper
+       statuses. The count line plus one line per fragment keeps every
+       row inside x196..280 and y158..192, clear of the divider; the
+       longest name (Lantern) puts its status on the line beneath it,
+       indented like a keeper state, so "missing" still fits. */
+    static const char *const mtotals[] = {"0/3", "1/3", "2/3", "3/3"};
+    static const char *const mnames[] = {"Keel", "Lantern", "Dawn"};
+    static const uint8_t mrooms[3] = {BEACH, QUAY, GROTTO};
+    static const uint8_t mrows[3] = {165, 172, 186};
+    uint8_t found = journal_memory_count(&game.p);
+    text(196, 158, LILAC, "Echoes");
+    text(247, 158, IVORY, mtotals[found > 3 ? 3 : found]);
+    for (uint8_t i = 0; i < 3; ++i) {
+        bool held = (game.p.progress & room_memory_bit(mrooms[i])) != 0;
+        text(196, mrows[i], IVORY, mnames[i]);
+        if (i == 1) text(200, 179, held ? MINT : WINE, held ? "found" : "missing");
+        else text(231, mrows[i], held ? MINT : WINE, held ? "found" : "missing");
     }
 }

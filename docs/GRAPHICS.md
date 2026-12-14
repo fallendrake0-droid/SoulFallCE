@@ -48,7 +48,12 @@ All times are milliseconds measured in the instrumented CEmu core; a "missed fra
 | Title full | 2 | 81.959 / 83.823 | 40.781 / 40.899 | 2 → 2 |
 | Ending full | 1 | 51.299 | 43.994 | 1 → 1 |
 
-### All four endings and the forced-field survey
+### The four original endings and the forced-field survey
+
+(Phase 3 measurement of the original four routes; Phase 8 added the
+fifth ending, REMEMBRANCE, which reuses this Tide Bell composition —
+its host renderer checks are in [ECHOES.md](ECHOES.md), and no timing
+claim is made for it here.)
 
 | Route | 3.1 full redraws | 3.2 full redraws | Missed frames |
 | --- | ---: | ---: | ---: |

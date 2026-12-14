@@ -91,7 +91,7 @@ static void door(uint8_t dir) {
 static void feature(const Stamp *s, uint8_t keeper) {
     static const uint8_t art[] = {
         0, STONE, FIR, GEM, 0, HOME, LAMP, SIGN, MOTH, MAIL, WELL, BOX,
-        CHIME, CHIME, CHIME, 0, CHIME
+        CHIME, CHIME, CHIME, 0, 0, CHIME
     };
     uint8_t kind = s->kind, id = art[kind];
     int x = TILE_X(s) + 32, w = TILE_W(s);
@@ -111,6 +111,19 @@ static void feature(const Stamp *s, uint8_t keeper) {
         for (uint8_t j = 0; j < h; j += 16) {
             for (int i = 0; i < w; i += 16) sprite(id, x + i, y + j, 1);
         }
+    } else if (kind == MEMORY) {
+        /* A fragment glows while it waits and dims for good once it is
+           part of the player: a collected echo never looks available. */
+        bool found = game.p.progress & room_memory_bit(game.p.room);
+        if (found) {
+            rect(x + 1, y + 1, 14, 14, NIGHT);
+            frame(x + 3, y + 3, 10, 10, DENIM);
+            star(x + 8, y + 8, HAZE);
+        } else {
+            rect(x + 1, y + 1, 14, 14, INK);
+            frame(x + 1, y + 1, 14, 14, GOLD);
+            star(x + 8, y + 8, SUN);
+        }
     } else {
         uint8_t shine = SUN;
         if (kind == KEEPER) {
@@ -126,7 +139,7 @@ static void feature(const Stamp *s, uint8_t keeper) {
         }
         rect(x + 2, y + 13, 12, 3, INK);
         sprite(id, x, y - 2, 1);
-        if (kind == CACHE && (game.p.caches & BIT(game.p.room))) {
+        if (kind == CACHE && (game.p.progress & BIT(game.p.room))) {
             rect(x, y + 1, 16, 6, NIGHT);
             rect(x + 2, y + 2, 12, 1, BARK);
         } else if (kind >= RAIN && kind <= FLOWER) {
@@ -220,6 +233,7 @@ void sync_walk(bool changed) {
 }
 
 bool stable_field(void) {
-    /* A spring, chest or chime can change the field behind its text. */
-    return prompt < SPRING || prompt > FLOWER;
+    /* A spring, chest, chime or memory can change the field behind its
+       text, so returning from that dialogue repaints the whole room. */
+    return prompt != MEMORY && (prompt < SPRING || prompt > FLOWER);
 }

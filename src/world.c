@@ -10,7 +10,8 @@ static const Stamp beach[] = {
     PATCH(WATER,0,0,2,3), PATCH(WATER,0,7,3,3), AT(ROCK,3,8),
     PATCH(ROCK,4,0,3,1), PATCH(TREES,12,0,3,2), AT(TREES,14,2),
     PATCH(ROCK,9,7,2,3), AT(ROCK,11,9), PATCH(TREES,15,8,1,2),
-    AT(BOARD,5,3), AT(PIP,8,5), AT(CACHE,13,7), END
+    AT(BOARD,5,3), AT(PIP,8,5), AT(CACHE,13,7),
+    AT(MEMORY,5,6), END /* the memory of the Keel */
 };
 static const Stamp locks[] = {
     PATCH(ROCK,0,0,2,2), PATCH(WATER,3,0,2,6), AT(COLUMN,2,5),
@@ -22,7 +23,8 @@ static const Stamp quay[] = {
     PATCH(HOUSE,1,1,2,2), PATCH(HOUSE,13,1,2,2), PATCH(HOUSE,2,7,2,2),
     PATCH(HOUSE,12,7,2,2), PATCH(WATER,4,0,2,2), PATCH(WATER,10,0,2,2),
     AT(COLUMN,6,0), AT(COLUMN,9,0), AT(TREES,0,8), AT(TREES,15,8),
-    AT(BOARD,6,7), AT(FEN,5,3), AT(SPRING,10,5), END
+    AT(BOARD,6,7), AT(FEN,5,3), AT(SPRING,10,5),
+    AT(MEMORY,8,2), END /* the memory of the Lantern */
 };
 static const Stamp wood[] = {
     PATCH(TREES,0,0,4,2), PATCH(TREES,13,0,3,2), PATCH(TREES,4,3,2,4),
@@ -34,7 +36,8 @@ static const Stamp grotto[] = {
     PATCH(CRYSTALS,0,0,4,2), PATCH(WATER,2,7,4,3), PATCH(WATER,6,2,2,4),
     PATCH(CRYSTALS,9,0,1,3), PATCH(CRYSTALS,9,5,1,4),
     PATCH(WATER,11,3,5,1), PATCH(CRYSTALS,14,0,2,2), PATCH(CRYSTALS,13,8,3,2),
-    AT(BOARD,4,5), AT(CACHE,11,1), AT(KEEPER,12,6), END
+    AT(BOARD,4,5), AT(CACHE,11,1), AT(KEEPER,12,6),
+    AT(MEMORY,4,2), END /* the memory of the Dawn */
 };
 static const Stamp stair[] = {
     PATCH(ROCK,0,0,4,3), PATCH(ROCK,12,0,4,3), PATCH(WATER,0,3,2,7),
@@ -93,15 +96,18 @@ bool use_item(uint8_t id) {
 void switch_charm(void) {
     uint8_t next = game.p.charm + 1;
     if (next == SHELL && game.p.letter != DELIVERED) ++next;
-    if (next == LENS && !(game.p.caches & BIT(GROTTO))) ++next;
+    if (next == LENS && !(game.p.progress & BIT(GROTTO))) ++next;
     game.p.charm = next > LENS ? NONE : next;
 }
 
 bool can_stand(uint8_t room, int x, int y) {
     if (room >= ROOM_COUNT || x < 8 || x > 248 || y < 8 || y > 152) return false;
     /* A 10x10 footprint. Subtracting in unsigned arithmetic tests the
-       lower and upper edges together, including near the left/top walls. */
+       lower and upper edges together, including near the left/top walls.
+       Memory fragments are glow, not scenery: they never block a step,
+       so old checkpoints that stand on their tiles still validate. */
     for (const Stamp *s = rooms[room].map; s->kind; ++s) {
+        if (s->kind == MEMORY) continue;
         if ((unsigned)(x + 4 - TILE_X(s)) < (unsigned)(TILE_W(s) + 9) &&
             (unsigned)(y + 4 - TILE_Y(s)) < (unsigned)(TILE_H(s) + 9)) return false;
     }
@@ -219,7 +225,10 @@ uint8_t nearby(void) {
 }
 
 const char *target_name(uint8_t tile) {
-    static const char *const names[] = {"Read", "Pip", "Fen", "Rest", "Chest", "Rain", "Bud", "Flower"};
+    static const char *const names[] = {
+        "Read", "Pip", "Fen", "Rest", "Chest", "Rain", "Bud", "Flower",
+        [MEMORY - BOARD] = "Memory"
+    };
     if (tile >= EXIT_W) {
         uint8_t dir = tile - EXIT_W;
         return locked(dir) ? "Locked gate" : rooms[rooms[game.p.room].exit[dir]].name;
@@ -239,7 +248,25 @@ uint8_t journal_keeper_state(const Player *p, uint8_t keeper) {
 
 uint8_t journal_cache_count(const Player *p) {
     if (!p) return 0;
-    return count_bits((uint8_t)(p->caches & CACHE_ROOMS));
+    return count_bits((uint8_t)(p->progress & CACHE_ROOMS));
+}
+
+/* The fragment each room holds, or 0 for a room with none. Pure: it
+   reads only the room id, so an invalid room fails safely. */
+uint8_t room_memory_bit(uint8_t room) {
+    switch (room) {
+    case BEACH:  return MEMORY_KEEL;
+    case QUAY:   return MEMORY_LANTERN;
+    case GROTTO: return MEMORY_DAWN;
+    default:     return 0;
+    }
+}
+
+/* Echoes found, 0..3. Only MEMORY_FLAGS count, so cache bits (and any
+   reserved bit) can never inflate the total. */
+uint8_t journal_memory_count(const Player *p) {
+    if (!p) return 0;
+    return count_bits((uint8_t)(p->progress & MEMORY_FLAGS));
 }
 
 const char *objective(void) {
