@@ -231,7 +231,20 @@ bool game_step(const Input *input) {
             screen(TITLE);
             game.row = 2;
         } else if (game.row != 2 && (press & (OK | LEFT | RIGHT))) {
-            game.settings ^= game.row ? GENTLE : INSTANT;
+            if (game.row == 0) {
+                game.settings ^= INSTANT;
+            } else {
+                /* Three-state Tide selector. One press event performs
+                   at most one transition: a simultaneous forward key
+                   (2nd/ENTER/RIGHT) wins over LEFT, so opposing keys
+                   can never advance the mode twice. */
+                uint8_t tide = game.settings & (GENTLE | TEMPEST);
+                if (press & (OK | RIGHT))
+                    tide = tide == 0 ? GENTLE : tide == GENTLE ? TEMPEST : 0;
+                else
+                    tide = tide == 0 ? TEMPEST : tide == TEMPEST ? GENTLE : 0;
+                game.settings = (uint8_t)((game.settings & ~(GENTLE | TEMPEST)) | tide);
+            }
             game.redraw = MOTION;
         } else select_row(press & (UP | DOWN));
         break;

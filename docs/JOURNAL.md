@@ -148,7 +148,7 @@ The journal simply reads bytes that already exist.
 ## Tests
 
 `make test` / `make check` (host, GCC with AddressSanitizer and
-UndefinedBehaviorSanitizer) run **34 groups**: all 30 from Phase 7 plus
+UndefinedBehaviorSanitizer) ran **34 groups** at Phase 8: all 30 from Phase 7 plus
 
 - **journal route, scene guards, helpers and read-only progress** —
   pause → map → journal → back (both DEL and CLEAR), Map row restored,

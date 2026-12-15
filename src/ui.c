@@ -299,13 +299,18 @@ void draw_settings(void) {
     if (game.redraw == FULL) {
         night_sky();
         heading(30, "OPTIONS");
+        /* The help band keeps its old rect; the wording now names all
+           three Tide modes and stays inside the panel at font scale 1. */
         rect(33, 172, 254, 22, INK);
-        center(160, 179, MINT, "Gentle: less damage, longer guard.");
+        center(160, 177, MINT, "Standard: normal. Gentle: easier.");
+        center(160, 185, MINT, "Tempest: faster, shorter guard.");
         footer("2nd: change    DEL: back");
         rect(62, 78, 196, 76, NIGHT);
     }
     option(62, 78, 196, (game.settings & INSTANT) ? "Text: instant" : "Text: normal", 0);
-    option(62, 106, 196, (game.settings & GENTLE) ? "Tide: gentle" : "Tide: standard", 1);
+    option(62, 106, 196,
+           (game.settings & GENTLE) ? "Tide: gentle" :
+           (game.settings & TEMPEST) ? "Tide: tempest" : "Tide: standard", 1);
     option(62, 134, 196, "Back", 2);
 }
 

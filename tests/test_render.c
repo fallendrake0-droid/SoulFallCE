@@ -1001,6 +1001,82 @@ static void echoes_view(void) {
     puts("ok: fragment appearances, live journal echoes, live and archived REMEMBRANCE, five rows");
 }
 
+/* Phase 9: the three Tide labels inside the existing Options panel,
+   the two-line help band, and the incremental row repaints. Every
+   recorded frame is replayed as a cold paint by compare(), so each
+   selector step must render identically from a full redraw. */
+static void tide_options_view(void) {
+    start();
+    press(0); /* boot to the title */
+    press(DOWN); press(DOWN); press(OK);
+    assert(game.scene == OPTIONS && !game.row);
+
+    /* Help band: two MINT lines inside rect(33,172,254,22). Nothing
+       else on this page uses MINT, so every MINT pixel is help text. */
+    unsigned help = 0;
+    for (unsigned y = 0; y < GFX_LCD_HEIGHT; ++y)
+        for (unsigned x = 0; x < GFX_LCD_WIDTH; ++x)
+            if (lcd[y * GFX_LCD_WIDTH + x] == MINT) {
+                assert(x >= 33 && x < 287 && y >= 172 && y < 194);
+                ++help;
+            }
+    assert(help > 60);
+    assert(gfx_GetStringWidth("Standard: normal. Gentle: easier.") <= 254);
+    assert(gfx_GetStringWidth("Tempest: faster, shorter guard.") <= 254);
+    /* The labels stay inside the row's text column (x+22 .. x+w-1). */
+    assert(gfx_GetStringWidth("Tide: standard") <= 174);
+    assert(gfx_GetStringWidth("Tide: gentle") <= 174);
+    assert(gfx_GetStringWidth("Tide: tempest") <= 174);
+
+    press(DOWN); /* select the Tide row */
+    assert(game.row == 1);
+    assert(box_count(INK, 84, 112, 258, 119) > 20);      /* label text */
+    assert(box_count(INK, 258, 106, 280, 126) == 0);     /* no overflow */
+    uint8_t std[PIXELS];
+    memcpy(std, lcd, PIXELS);
+
+    press(OK); /* Standard -> Gentle, repainted at once */
+    assert(game.settings == GENTLE);
+    assert(box_count(INK, 84, 112, 258, 119) > 20);
+    uint8_t gent[PIXELS];
+    memcpy(gent, lcd, PIXELS);
+    assert(memcmp(std, gent, PIXELS));
+
+    press(OK); /* Gentle -> Tempest */
+    assert(game.settings == TEMPEST);
+    assert(box_count(INK, 84, 112, 258, 119) > 20);
+    uint8_t temp[PIXELS];
+    memcpy(temp, lcd, PIXELS);
+    assert(memcmp(gent, temp, PIXELS) && memcmp(std, temp, PIXELS));
+
+    press(OK); /* wrap: Tempest -> Standard is pixel-identical */
+    assert(game.settings == 0 && !memcmp(std, lcd, PIXELS));
+
+    /* Moving away from the row and back shows the same mode. */
+    press(UP); press(DOWN);
+    assert(game.row == 1 && !memcmp(std, lcd, PIXELS));
+
+    /* The Text row toggles without touching the Tide label. */
+    press(UP);
+    press(OK);
+    assert(game.settings == INSTANT);
+    press(DOWN);
+    assert(game.row == 1 && game.settings == INSTANT);
+    for (unsigned y = 106; y < 126; ++y)
+        for (unsigned x = 62; x < 258; ++x)
+            assert(lcd[y * GFX_LCD_WIDTH + x] == std[y * GFX_LCD_WIDTH + x]);
+
+    /* No idle redraws: a keyless tick paints nothing. */
+    unsigned frames = count;
+    press(0);
+    assert(count == frames);
+
+    press(BACK);
+    assert(game.scene == TITLE);
+    compare();
+    puts("ok: three Tide labels, two-line help band, immediate repaints, no idle draws");
+}
+
 int main(void) {
     assets();
     counter();
@@ -1009,6 +1085,7 @@ int main(void) {
     atlas_view();
     journal_view();
     echoes_view();
+    tide_options_view();
     walking();
     faces();
     dialogue();

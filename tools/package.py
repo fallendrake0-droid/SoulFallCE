@@ -60,6 +60,8 @@ def main():
     # Phase 8: the echoes report documents the fragments, the fifth
     # ending and the save/archive compatibility rules.
     files["docs/ECHOES.md"] = Path("docs/ECHOES.md").read_bytes()
+    # Phase 9: the difficulty report documents the three Tide modes.
+    files["docs/DIFFICULTY.md"] = Path("docs/DIFFICULTY.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

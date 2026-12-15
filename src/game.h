@@ -22,7 +22,7 @@ enum Ending { CHORUS, ECHO, SILENCE, WATCH, REMEMBRANCE };
    from the archived neutral presentation instead. */
 enum EndingOrigin { END_LIVE, END_GALLERY };
 enum Dirty { STILL, MOTION, FULL };
-enum Setting { INSTANT = 1, GENTLE = 2 };
+enum Setting { INSTANT = 1, GENTLE = 2, TEMPEST = 4 };
 enum { PATCH_W = 16, PATCH_H = 18 };
 
 /* Only the old drawing coordinates, never a second simulation or image.
@@ -65,7 +65,11 @@ typedef struct {
 } Game;
 
 extern Game game;
-#define GUARD_TICKS ((game.settings & GENTLE) ? 45 : 30)
+/* The Tide selector only ever produces GENTLE or TEMPEST alone (or
+   neither, for Standard). If both bits ever arrive from corrupt input,
+   Gentle wins and Tempest never stacks on top of it. */
+#define TEMPEST_ON ((game.settings & TEMPEST) && !(game.settings & GENTLE))
+#define GUARD_TICKS ((game.settings & GENTLE) ? 45 : TEMPEST_ON ? 20 : 30)
 void screen(uint8_t scene);
 void title_screen(void);
 void game_init(void);

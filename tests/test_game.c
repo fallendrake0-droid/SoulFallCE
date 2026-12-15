@@ -837,6 +837,16 @@ static void atlas(void) {
    Use the same routes in combat rather than suppressing damage. */
 static uint8_t dodge_key(const Soul *s) {
     unsigned t = s->tick;
+    /* Tempest's +1 shot speed shifts which lanes occupy the centre
+       when the fan arrives (tick ~31 instead of ~39): the old
+       endpoints sit exactly on a fast lane, so hold the gap instead.
+       Standard and Gentle keep the original routes untouched. */
+    if (TEMPEST_ON) {
+        switch (s->pattern) {
+        case QUILLS: case DUAL: return t < 8 ? UP : 0; /* y ~20, between lanes */
+        default: break;
+        }
+    }
     switch (s->pattern) {
     case RAINFALL: return LEFT;
     case QUILLS: case DUAL: return UP;
@@ -1247,6 +1257,259 @@ static void echoes_test(void) {
     puts("ok: three echoes in six orders, once-only grants, full final-choice table, retry");
 }
 
+/* Phase 9: the three-state Tide selector. Standard, Gentle and
+   Tempest cycle forward (2nd/ENTER/RIGHT) and backward (LEFT) with
+   deterministic simultaneous-key resolution, the Text setting stays
+   independent, the mode survives a New Game, and Options touches
+   nothing but the settings byte. */
+static void tide_options(void) {
+    game_init();
+    assert(!game.settings); /* game_init restores Standard. */
+    step(ENTER);
+    /* A checkpoint from an earlier route opens the title on Continue. */
+    if (game.row) tap(UP);
+    assert(game.scene == TITLE && !game.row);
+    tap(DOWN); tap(DOWN); tap(OK);
+    assert(game.scene == OPTIONS && !game.row);
+    Player player = game.p;
+    uint8_t archive = game.archive_mask;
+
+    /* The Text row keeps its exact controls and never disturbs Tide. */
+    tap(OK);
+    assert(game.settings == INSTANT);
+    tap(RIGHT);
+    assert(!game.settings);
+    tap(LEFT);
+    assert(game.settings == INSTANT);
+
+    /* Forward from Standard: Gentle, Tempest, wrap to Standard. */
+    tap(DOWN);
+    assert(game.row == 1);
+    tap(ENTER);
+    assert(game.settings == (INSTANT | GENTLE));
+    tap(SECOND);
+    assert(game.settings == (INSTANT | TEMPEST));
+    tap(RIGHT);
+    assert(game.settings == INSTANT);
+
+    /* Backward from Standard: Tempest, Gentle, wrap to Standard. */
+    tap(LEFT);
+    assert(game.settings == (INSTANT | TEMPEST));
+    tap(LEFT);
+    assert(game.settings == (INSTANT | GENTLE));
+    tap(LEFT);
+    assert(game.settings == INSTANT);
+
+    /* One press event is at most one transition: a forward key wins
+       over a simultaneous LEFT, so opposing keys never double-step. */
+    tap(LEFT | RIGHT);
+    assert(game.settings == (INSTANT | GENTLE));
+    tap(OK | LEFT);
+    assert(game.settings == (INSTANT | TEMPEST));
+    tap(SECOND | ENTER | LEFT);
+    assert(game.settings == INSTANT);
+    /* An arrow sharing the edge moves no cursor and still steps once. */
+    tap(LEFT | UP);
+    assert(game.settings == (INSTANT | TEMPEST) && game.row == 1);
+    tap(RIGHT | DOWN);
+    assert(game.settings == INSTANT && game.row == 1);
+    /* GENTLE and TEMPEST are never set together. */
+    assert(!((game.settings & GENTLE) && (game.settings & TEMPEST)));
+
+    /* Moving to the Text row and back preserves the selected mode. */
+    tap(LEFT | RIGHT); /* Standard -> Gentle */
+    tap(LEFT | RIGHT); /* Gentle -> Tempest */
+    tap(UP);
+    assert(game.row == 0 && game.settings == (INSTANT | TEMPEST));
+    tap(DOWN);
+    assert(game.row == 1 && game.settings == (INSTANT | TEMPEST));
+    tap(RIGHT); /* forward wrap: Tempest -> Standard again */
+
+    /* Options never mutates Player or the archive. */
+    assert(!memcmp(&player, &game.p, sizeof player) && game.archive_mask == archive);
+    assert(!(game.settings & GENTLE) && !(game.settings & TEMPEST));
+
+    /* Back returns to the title with the existing cursor behaviour. */
+    tap(BACK);
+    assert(game.scene == TITLE && game.row == 2);
+
+    /* A New Game keeps the chosen mode for the rest of the session. */
+    tap(OK); /* Options again from the title's row 2 */
+    tap(DOWN); tap(RIGHT); tap(RIGHT); /* Standard -> Gentle -> Tempest */
+    assert(game.settings == (INSTANT | TEMPEST));
+    tap(BACK);
+    assert(game.scene == TITLE && game.row == 2);
+    tap(UP); tap(UP);
+    assert(!game.row);
+    tap(OK);
+    assert(game.scene == TALK && game.p.hp == 20 && game.p.room == BEACH);
+    assert(game.settings == (INSTANT | TEMPEST)); /* Text bit rides along */
+    tap(CLEAR);
+    assert(game.scene == PAUSED);
+    game_init();
+    assert(!game.settings); /* and a fresh boot is Standard again. */
+    puts("ok: three-state Tide selector, simultaneous keys, Text independence, New Game keeps mode");
+}
+
+/* Phase 9 combat profile: Standard keeps the Phase 8 numbers exactly,
+   Gentle keeps -1 power and the 45-tick guard, Tempest adds +1 power
+   after charm mitigation with a 20-tick guard, and Shell still nets
+   -1 in every mode. */
+static void tempest_rules(void) {
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    static const uint8_t guards[3] = {30, 45, 20};
+    new_game();
+    for (uint8_t m = 0; m < 3; ++m) {
+        game.settings = modes[m];
+        /* Power with and without Shell. */
+        for (uint8_t shell = 0; shell < 2; ++shell) {
+            game.p.charm = shell ? SHELL : NONE;
+            battle_start(CLACK);
+            soul_begin();
+            int want = enemies[CLACK].power + (modes[m] == TEMPEST) -
+                       (modes[m] == GENTLE) - shell;
+            assert(game.battle.soul.power == want);
+            assert(GUARD_TICKS == guards[m]);
+            assert(!game.battle.soul.guard);
+        }
+        game.p.charm = NONE;
+
+        /* One parked shot counts the exact damage and guard window. */
+        battle_start(CLACK);
+        soul_begin();
+        Soul *s = &game.battle.soul;
+        s->shots[0] = s->shots[1] = (Shot){s->x, s->y, 0, 0};
+        s->count = 2;
+        int hp = game.p.hp, power = s->power, guard = GUARD_TICKS;
+        s->tick = 0; /* park the attack clock: no volley interferes */
+        step(0);
+        assert(game.p.hp == hp - power && s->guard == guard);
+        for (int i = 1; i < guard; ++i) {
+            s->tick = 0;
+            step(0);
+            assert(s->guard == guard - i);
+        }
+        s->tick = 0;
+        step(0); /* guard expired inside this step: the shot re-hits */
+        assert(s->guard == guard && game.p.hp == hp - 2 * power);
+    }
+
+    /* battle_ready ignores the mode and still fails closed. */
+    game.settings = TEMPEST;
+    new_game();
+    battle_start(CLACK);
+    soul_begin();
+    assert(game.scene == DODGE && battle_ready(DODGE) && battle_ready(COMMAND));
+    game.battle.turn = ATTACK_CYCLE;
+    assert(!battle_ready(DODGE) && !battle_ready(COMMAND));
+    game.battle.turn = 0;
+    game.battle.soul.pattern = PATTERNS;
+    assert(!battle_ready(DODGE));
+    game.battle.soul.pattern = BREAKERS;
+    assert(battle_ready(DODGE));
+    game.settings = 0;
+    assert(battle_ready(DODGE));
+    game_init();
+    puts("ok: standard/gentle/tempest power, Shell in all modes, 30/45/20 guard, battle_ready");
+}
+
+/* First volley of one (keeper, turn) pattern under given settings;
+   every pattern spawns on tick 12, well before any collision. */
+static uint8_t first_volley(uint8_t settings, uint8_t id, uint8_t turn, Shot *out) {
+    new_game();
+    game.settings = settings;
+    battle_start(id);
+    game.battle.turn = turn;
+    soul_begin();
+    Soul *s = &game.battle.soul;
+    for (uint8_t waited = 0; !s->count; ++waited) {
+        assert(waited < 40);
+        step(0);
+    }
+    assert(game.p.hp == 20); /* nothing can reach the soul this early */
+    memcpy(out, s->shots, s->count * sizeof *out);
+    return s->count;
+}
+
+/* Phase 9: all seven patterns in all three modes. Gentle's velocities
+   are byte-identical to Standard; Tempest pushes every non-zero
+   component one unit further in its own direction, zeros stay zero,
+   spawn coordinates never move and nothing wraps. */
+static void patterns_by_mode(void) {
+    int seen = 0;
+    Shot base[SHOT_LIMIT], gent[SHOT_LIMIT], temp[SHOT_LIMIT];
+    for (uint8_t id = 0; id < KEEPERS; ++id) {
+        for (uint8_t turn = 0; turn < ATTACK_CYCLE; ++turn) {
+            uint8_t nb = first_volley(0, id, turn, base);
+            uint8_t ng = first_volley(GENTLE, id, turn, gent);
+            uint8_t nt = first_volley(TEMPEST, id, turn, temp);
+            assert(nb == ng && nb == nt && nb && nb <= SHOT_LIMIT);
+            seen |= BIT(game.battle.soul.pattern);
+            for (uint8_t i = 0; i < nb; ++i) {
+                assert(gent[i].x == base[i].x && gent[i].y == base[i].y &&
+                       gent[i].dx == base[i].dx && gent[i].dy == base[i].dy);
+                /* The capture runs after the spawn step's single move,
+                   so compare the implied spawn coordinates instead. */
+                assert((int)temp[i].x - temp[i].dx == (int)base[i].x - base[i].dx &&
+                       (int)temp[i].y - temp[i].dy == (int)base[i].y - base[i].dy);
+                static const int8_t want[2] = {-1, 1}; /* index: negative, positive */
+                int8_t wd = base[i].dx, we = base[i].dy;
+                if (wd) wd = (int8_t)(wd + want[wd > 0]);
+                if (we) we = (int8_t)(we + want[we > 0]);
+                assert(temp[i].dx == wd && temp[i].dy == we);
+                assert(temp[i].dx >= -4 && temp[i].dx <= 4 &&
+                       temp[i].dy >= -4 && temp[i].dy <= 4);
+            }
+        }
+    }
+    assert(seen == (1 << PATTERNS) - 1);
+
+    /* Full attacks under Tempest: the same no-hit routes hold, counts
+       stay inside SHOT_LIMIT and every live shot stays in bounds. */
+    for (uint8_t m = 0; m < 3; ++m) {
+        static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+        int mode_seen = 0;
+        new_game();
+        game.settings = modes[m];
+        for (int i = 0; i < KEEPERS; ++i) {
+            battle_start(i);
+            for (int j = 0; j <= enemies[i].steps; ++j) {
+                game.battle.trust = j;
+                for (int k = 0; k < 3; ++k) {
+                    soul_begin();
+                    mode_seen |= BIT(game.battle.soul.pattern);
+                    dodge();
+                }
+            }
+        }
+        assert(mode_seen == (1 << PATTERNS) - 1);
+    }
+    game_init();
+    puts("ok: seven patterns x three modes - velocities, no-hit routes, bounds and shot limits");
+}
+
+/* Phase 9: the difficulty never changes where a route ends. All five
+   endings stay obtainable under every mode with the same scripted
+   inputs, and no route writes the mode back into settings. */
+static void difficulty_routes(void) {
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    for (uint8_t m = 0; m < 3; ++m) {
+        game_init();
+        /* INSTANT text (as the original route group runs) stays constant
+           so only the Tide mode varies between the three runs. */
+        game.settings = (uint8_t)(modes[m] | INSTANT);
+        play(ALL_KEEPERS, true, false, false, CHORUS);
+        play(0, false, false, false, SILENCE);
+        play(BIT(NIB), false, false, false, ECHO);
+        play(BIT(GALE) | BIT(CLACK), true, true, false, WATCH);
+        play(ALL_KEEPERS, true, false, true, REMEMBRANCE);
+        assert(game.settings == (uint8_t)(modes[m] | INSTANT));
+        assert(game.p.cleared == ALL_KEEPERS && game.p.spared == ALL_KEEPERS);
+    }
+    game_init();
+    puts("ok: five endings on full routes in standard, gentle and tempest");
+}
+
 void test_progress(void);
 void test_fifth(void);
 
@@ -1277,4 +1540,8 @@ int main(void) {
     tap(CLEAR);
     assert(game.scene == EXIT);
     puts("ok: five complete routes, all encounters and endings, checkpoint/continue, restart");
+    tide_options();
+    tempest_rules();
+    patterns_by_mode();
+    difficulty_routes();
 }

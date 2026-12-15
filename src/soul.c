@@ -2,6 +2,20 @@
 
 static void spawn(Soul *s, uint8_t x, uint8_t y, int8_t dx, int8_t dy) {
     if (s->count == SHOT_LIMIT) return;
+    if (TEMPEST_ON) {
+        /* Tempest pushes every non-zero component one unit further in
+           the direction it already travels. The arithmetic stays in
+           int and clamps to int8_t, so no velocity can wrap even if a
+           future pattern spawns near the type's limits. */
+        int nx = dx > 0 ? dx + 1 : dx < 0 ? dx - 1 : dx;
+        int ny = dy > 0 ? dy + 1 : dy < 0 ? dy - 1 : dy;
+        if (nx > 127) nx = 127;
+        if (nx < -128) nx = -128;
+        if (ny > 127) ny = 127;
+        if (ny < -128) ny = -128;
+        dx = (int8_t)nx;
+        dy = (int8_t)ny;
+    }
     Shot *p = &s->shots[s->count++];
     p->x = x;
     p->y = y;
@@ -68,7 +82,11 @@ void soul_begin(void) {
     s->pattern = attacks[b->id][b->turn];
     if (++b->turn == ATTACK_CYCLE) b->turn = 0;
     s->limit = (b->id < GALE ? 132 : 164) - b->trust * 12;
-    s->power = enemies[b->id].power - (game.p.charm == SHELL) - !!(game.settings & GENTLE);
+    /* Standard keeps the base power; Gentle subtracts one; Tempest
+       adds one after charm mitigation, so Shell still nets -1 in every
+       mode it is equipped in. GENTLE and TEMPEST never stack. */
+    s->power = enemies[b->id].power + TEMPEST_ON -
+               (game.p.charm == SHELL) - !!(game.settings & GENTLE);
     screen(DODGE);
 }
 

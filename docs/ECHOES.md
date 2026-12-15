@@ -158,10 +158,12 @@ row, **REMEMBRANCE**, that opens only once its bit is archived.
 
 ## Tests and verification limits
 
-Phase 8 extends the host suite additively; every Phase 1–7 group is
-preserved. `make check` runs **34 groups** (24 in `build/check`, 10 in
-`build/check-render`) and **2,505 cold paints** under AddressSanitizer
-and UndefinedBehaviorSanitizer, all fatal. New coverage includes:
+Phase 8 extended the host suite additively; every Phase 1–7 group is
+preserved. At the 8.2 release `make check` ran **34 groups** (23 in
+`build/check`, 11 in `build/check-render`) and **2,505 cold paints**
+under AddressSanitizer and UndefinedBehaviorSanitizer, all fatal
+(9.2 adds the difficulty groups in [DIFFICULTY.md](DIFFICULTY.md)).
+Phase 8's new coverage included:
 
 - **world:** each fragment collectible exactly once, all six
   collection orders, all eight flag combinations, room→bit mapping,
@@ -190,7 +192,7 @@ Verification limits are unchanged: these are host tests with fake
 GraphX/FileIOC/keypad layers. They do **not** execute the CE
 rasterizer, TI-OS, the physical keypad or USB, and no CEmu or
 physical-calculator run was performed (no TI-OS ROM is available on
-permitted hosts). Native sizes were measured from the real
+permitted hosts). Native sizes measured from the 8.2
 `bin/SOULFALLCE.8xp` build: release **27,431 B**, debug **53,039 B**,
 writable static data **380 B** (`.bss` `0x17C`), largest stack frame
 **52 B** (`save_write`).
