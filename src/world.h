@@ -13,7 +13,9 @@ enum Tile {
     MEMORY, KEEPER, BELL,
     EXIT_W, EXIT_E, EXIT_N, EXIT_S
 };
-enum Charm { NONE, SHELL, LENS };
+/* Numeric values are checkpoint data: 0-2 keep their 1.0 meaning and
+   Tideglass (Phase 10) is a one-way extension at 3. */
+enum Charm { NONE = 0, SHELL = 1, LENS = 2, TIDEGLASS = 3, CHARM_COUNT = 4 };
 enum Letter { UNSENT, CARRIED, DELIVERED };
 enum Item { BUN, TEA, ITEMS };
 
@@ -54,13 +56,16 @@ typedef struct {
 
 extern const Room rooms[ROOM_COUNT];
 extern const char *const item_names[ITEMS];
-extern const char *const charms[3];
+extern const char *const charms[CHARM_COUNT];
 extern const char *const keeper_names[KEEPERS];
 uint8_t count_bits(uint8_t bits);
 uint8_t max_hp(const Player *p);
 void heal(uint8_t amount);
 bool use_item(uint8_t id);
 void switch_charm(void);
+/* Pure unlock test shared by the pause menu, the save validator and the
+   charm cycle: no globals, no rendering, no mutation of the Player. */
+bool charm_unlocked(const Player *player, uint8_t charm);
 bool can_stand(uint8_t room, int x, int y);
 bool locked(uint8_t dir);
 

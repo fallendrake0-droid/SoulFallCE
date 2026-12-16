@@ -65,7 +65,10 @@ const Room rooms[ROOM_COUNT] = {
 
 const char *const keeper_names[] = {"Clack", "Briar", "Nib", "Gale", "Vesper"};
 const char *const item_names[] = {"Brine bun  +9", "Glow tea  +18"};
-const char *const charms[] = {"No charm", "Shell  -1 damage", "Lens  +2 attack"};
+/* Row width is 177 px inside the pause box; Tideglass abbreviates the
+   effect words so the label stays inside its box at font scale 1. */
+const char *const charms[] = {"No charm", "Shell  -1 damage", "Lens  +2 attack",
+                              "Tideglass  +1 atk, -1 dmg"};
 
 uint8_t count_bits(uint8_t bits) {
     uint8_t n = 0;
@@ -93,11 +96,29 @@ bool use_item(uint8_t id) {
     return true;
 }
 
+bool charm_unlocked(const Player *player, uint8_t charm) {
+    if (!player || charm >= CHARM_COUNT) return false;
+    if (charm == NONE) return true;
+    if (charm == SHELL) return player->letter == DELIVERED;
+    if (charm == LENS) return (player->progress & BIT(GROTTO)) != 0;
+    return (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS;
+}
+
+/* NONE -> SHELL -> LENS -> TIDEGLASS -> NONE, skipping anything the
+   player has not unlocked. At most CHARM_COUNT - 1 probes, so one call
+   performs one selection and always terminates, even from a corrupt
+   current value, which recovers to NONE. */
 void switch_charm(void) {
-    uint8_t next = game.p.charm + 1;
-    if (next == SHELL && game.p.letter != DELIVERED) ++next;
-    if (next == LENS && !(game.p.progress & BIT(GROTTO))) ++next;
-    game.p.charm = next > LENS ? NONE : next;
+    uint8_t cur = game.p.charm < CHARM_COUNT ? game.p.charm : NONE;
+    for (uint8_t step = 1; step < CHARM_COUNT; ++step) {
+        uint8_t next = (uint8_t)(cur + step);
+        if (next >= CHARM_COUNT) next = (uint8_t)(next - CHARM_COUNT);
+        if (charm_unlocked(&game.p, next)) {
+            game.p.charm = next;
+            return;
+        }
+    }
+    game.p.charm = NONE;
 }
 
 bool can_stand(uint8_t room, int x, int y) {

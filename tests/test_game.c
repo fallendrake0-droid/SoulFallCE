@@ -1510,14 +1510,284 @@ static void difficulty_routes(void) {
     puts("ok: five endings on full routes in standard, gentle and tempest");
 }
 
+
+/* Phase 10: Tideglass, the fourth charm. charm_unlocked is the single
+   unlock rule the pause menu, the cycle and the save validator share. */
+static void charm_unlocks(void) {
+    Player p = {0};
+    static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+
+    assert(!charm_unlocked(NULL, NONE) && !charm_unlocked(NULL, TIDEGLASS));
+    /* Safe for every byte value of the charm id. */
+    for (unsigned c = 0; c <= 255; ++c)
+        assert(charm_unlocked(&p, (uint8_t)c) == (c == NONE));
+
+    assert(charm_unlocked(&p, NONE));
+    assert(!charm_unlocked(&p, SHELL) && !charm_unlocked(&p, LENS) &&
+           !charm_unlocked(&p, TIDEGLASS));
+
+    p.letter = DELIVERED;
+    assert(charm_unlocked(&p, SHELL));
+    assert(!charm_unlocked(&p, TIDEGLASS)); /* Echoes still missing */
+
+    p.letter = UNSENT;
+    p.progress = BIT(GROTTO);
+    assert(charm_unlocked(&p, LENS));
+    assert(!charm_unlocked(&p, TIDEGLASS));
+
+    /* All eight Echo combinations: Tideglass needs exactly the three
+       Echo bits, whatever the caches and keepers look like. */
+    for (uint8_t m = 0; m < 8; ++m) {
+        p.progress = BIT(GROTTO);
+        for (uint8_t i = 0; i < 3; ++i)
+            if (m & (1u << i)) p.progress |= mbits[i];
+        p.cleared = ALL_KEEPERS;
+        p.spared = (m == 7) ? ALL_KEEPERS : 0;
+        assert(charm_unlocked(&p, TIDEGLASS) == (m == 7));
+    }
+    /* Echoes alone unlock it: no keeper spared, none cleared. */
+    p.cleared = p.spared = 0;
+    p.progress = MEMORY_FLAGS;
+    assert(charm_unlocked(&p, TIDEGLASS));
+    /* Spared keepers without Echoes never unlock it. */
+    p.progress = 0;
+    p.spared = ALL_KEEPERS;
+    assert(!charm_unlocked(&p, TIDEGLASS));
+    game_init();
+    puts("ok: charm_unlocked NULL, bounds, Shell, Lens, eight Echo combos, no spare dependence");
+}
+
+/* The pause-menu cycle: every unlock combination, one step per event,
+   corrupt values recovering, and no Player byte but charm moving. */
+static void charm_cycle(void) {
+    Player before;
+
+    new_game();
+    switch_charm(); /* nothing unlocked */
+    assert(game.p.charm == NONE);
+
+    game.p.letter = DELIVERED; /* Shell only */
+    switch_charm();
+    assert(game.p.charm == SHELL);
+    switch_charm();
+    assert(game.p.charm == NONE);
+
+    new_game(); /* Lens only: Shell unavailable */
+    game.p.progress = BIT(GROTTO);
+    switch_charm();
+    assert(game.p.charm == LENS);
+    switch_charm();
+    assert(game.p.charm == NONE);
+
+    new_game(); /* Tideglass only: Shell and Lens unavailable */
+    game.p.progress = MEMORY_FLAGS;
+    switch_charm();
+    assert(game.p.charm == TIDEGLASS);
+    switch_charm();
+    assert(game.p.charm == NONE);
+
+    new_game(); /* Shell + Lens, Tideglass locked: the old order */
+    game.p.letter = DELIVERED;
+    game.p.progress = BIT(GROTTO);
+    switch_charm();
+    assert(game.p.charm == SHELL);
+    switch_charm();
+    assert(game.p.charm == LENS);
+    switch_charm();
+    assert(game.p.charm == NONE);
+
+    new_game(); /* Shell + Tideglass, Lens locked: skips LENS */
+    game.p.letter = DELIVERED;
+    game.p.progress = MEMORY_FLAGS;
+    switch_charm();
+    assert(game.p.charm == SHELL);
+    switch_charm();
+    assert(game.p.charm == TIDEGLASS);
+    switch_charm();
+    assert(game.p.charm == NONE);
+
+    new_game(); /* Lens + Tideglass, Shell locked: skips SHELL */
+    game.p.progress = BIT(GROTTO) | MEMORY_FLAGS;
+    switch_charm();
+    assert(game.p.charm == LENS);
+    switch_charm();
+    assert(game.p.charm == TIDEGLASS);
+    switch_charm();
+    assert(game.p.charm == NONE);
+
+    /* All four unlocked: one event performs exactly one transition. */
+    new_game();
+    game.p.letter = DELIVERED;
+    game.p.progress = BIT(GROTTO) | MEMORY_FLAGS;
+    before = game.p;
+    switch_charm();
+    assert(game.p.charm == SHELL);
+    switch_charm();
+    assert(game.p.charm == LENS);
+    switch_charm();
+    assert(game.p.charm == TIDEGLASS);
+    switch_charm();
+    assert(game.p.charm == NONE);
+    for (uint8_t i = 0; i < 8; ++i) switch_charm();
+    game.p.charm = before.charm;
+    assert(!memcmp(&before, &game.p, sizeof before)); /* progress untouched */
+
+    /* A corrupt current value recovers to the first unlocked charm. */
+    new_game();
+    game.p.charm = CHARM_COUNT;
+    switch_charm();
+    assert(game.p.charm == NONE);
+    game.p.charm = UINT8_MAX;
+    game.p.letter = DELIVERED;
+    switch_charm();
+    assert(game.p.charm == SHELL);
+
+    game_init();
+    puts("ok: four-charm cycle, skipped unlocks, one step per event, corrupt recovery, Player bytes");
+}
+
+/* One deterministic FIGHT resolution: the equipment group's proven
+   timed-hit route, repeated with each charm equipped. */
+static uint8_t strike_damage(uint8_t charm) {
+    new_game();
+    game.settings = INSTANT;
+    game.p.charm = charm;
+    battle_start(VESPER);
+    tap(LEFT); tap(OK); tap(RIGHT); tap(OK);
+    assert(game.scene == COMMAND && game.row == 3);
+    game.battle.trust = enemies[VESPER].steps;
+    tap(RIGHT); tap(OK);
+    assert(game.scene == STRIKE);
+    while (game.battle.cursor < 72) step(0);
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.battle.cursor == 72);
+    tap(CLEAR); tap(OK);
+    assert(game.scene == RESPONSE && !game.battle.trust);
+    return game.battle.damage;
+}
+
+/* Charm combat: the exact FIGHT bonuses and the real soul_begin()
+   incoming power for every charm, with no second copy of the formula. */
+static void charm_combat(void) {
+    static const uint8_t order[4] = {NONE, SHELL, LENS, TIDEGLASS};
+    int base, shell, lens, glass;
+
+    /* FIGHT: Shell adds nothing, Lens two, Tideglass one, never both. */
+    base = strike_damage(NONE);
+    shell = strike_damage(SHELL);
+    lens = strike_damage(LENS);
+    glass = strike_damage(TIDEGLASS);
+    assert(base == 13); /* the perfect-strike value at cursor 72 */
+    assert(shell == base && lens == base + 2 && glass == base + 1);
+    assert(lens - glass == 1);
+
+    /* Incoming power through the real combat calculation, Standard,
+       enemy base 3: NONE 3, SHELL 2, LENS 3, TIDEGLASS 2. */
+    static const int incoming[4] = {3, 2, 3, 2};
+    for (uint8_t c = 0; c < 4; ++c) {
+        new_game();
+        game.settings = 0;
+        game.p.charm = order[c];
+        battle_start(CLACK);
+        soul_begin();
+        assert(game.battle.soul.power == incoming[c]);
+        assert(game.battle.soul.power >= 1); /* no underflow */
+    }
+    assert(incoming[LENS] == incoming[NONE]); /* Lens never defends */
+    assert(incoming[TIDEGLASS] == incoming[SHELL]); /* same defensive term */
+
+    game_init();
+    puts("ok: FIGHT +0/+2/+1, incoming Shell and Tideglass -1, Lens unchanged, no stacking");
+}
+
+/* First volley of one (keeper, turn) pattern with a chosen charm;
+   like first_volley, but the charm survives the fresh-game reset. */
+static uint8_t charm_volley(uint8_t charm, uint8_t id, uint8_t turn, Shot *out) {
+    new_game();
+    game.p.charm = charm;
+    battle_start(id);
+    game.battle.turn = turn;
+    soul_begin();
+    Soul *s = &game.battle.soul;
+    for (uint8_t waited = 0; !s->count; ++waited) {
+        assert(waited < 40);
+        step(0);
+    }
+    assert(game.p.hp == 20); /* nothing can reach the soul this early */
+    memcpy(out, s->shots, s->count * sizeof *out);
+    return s->count;
+}
+
+/* All four charms in all three difficulties: the exact power table,
+   unchanged30/45/20 guards, no underflow on any enemy, and Tideglass
+   never touching a projectile. */
+static void charm_difficulty(void) {
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    static const uint8_t guards[3] = {30, 45, 20};
+    static const uint8_t order[4] = {NONE, SHELL, LENS, TIDEGLASS};
+    static const int table[3][4] = {
+        {3, 2, 3, 2},  /* Standard */
+        {2, 1, 2, 1},  /* Gentle   */
+        {4, 3, 4, 3}   /* Tempest  */
+    };
+
+    new_game();
+    for (uint8_t m = 0; m < 3; ++m) {
+        game.settings = modes[m];
+        for (uint8_t c = 0; c < 4; ++c) {
+            game.p.charm = order[c];
+            battle_start(CLACK);
+            soul_begin();
+            assert(game.battle.soul.power == table[m][c]);
+            assert(GUARD_TICKS == guards[m]);
+            assert(!game.battle.soul.guard);
+        }
+    }
+
+    /* No enemy power underflows or overflows in any of the twelve
+       charm-and-difficulty combinations. */
+    for (uint8_t id = 0; id < KEEPERS; ++id)
+        for (uint8_t m = 0; m < 3; ++m)
+            for (uint8_t c = 0; c < 4; ++c) {
+                game.settings = modes[m];
+                game.p.charm = order[c];
+                battle_start(id);
+                soul_begin();
+                int p = game.battle.soul.power;
+                assert(p >= 1 && p <= 127);
+            }
+
+    /* Tideglass changes no projectile: every (keeper, turn) first
+       volley matches the uncharmed one, in Standard and in Tempest. */
+    game.settings = 0;
+    Shot none[SHOT_LIMIT], glass[SHOT_LIMIT];
+    for (uint8_t id = 0; id < KEEPERS; ++id)
+        for (uint8_t turn = 0; turn < ATTACK_CYCLE; ++turn) {
+            uint8_t a = charm_volley(NONE, id, turn, none);
+            uint8_t b = charm_volley(TIDEGLASS, id, turn, glass);
+            assert(a == b && !memcmp(none, glass, a * sizeof(Shot)));
+        }
+    game.settings = TEMPEST;
+    {
+        uint8_t a = charm_volley(NONE, CLACK, 0, none);
+        uint8_t b = charm_volley(TIDEGLASS, CLACK, 0, glass);
+        assert(a == b && !memcmp(none, glass, a * sizeof(Shot)));
+    }
+
+    game_init();
+    puts("ok: charm x difficulty power table, guards 30/45/20, all enemies in range, velocities untouched");
+}
+
 void test_progress(void);
 void test_fifth(void);
+void test_charm_save(void);
 
 int main(void) {
     test_save();
     test_archive();
     test_progress();
     test_fifth();
+    test_charm_save();
     test_engine();
     gallery_test();
     journal_test();
@@ -1544,4 +1814,8 @@ int main(void) {
     tempest_rules();
     patterns_by_mode();
     difficulty_routes();
+    charm_unlocks();
+    charm_cycle();
+    charm_combat();
+    charm_difficulty();
 }

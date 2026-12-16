@@ -78,7 +78,9 @@ static void strike(void) {
     if (d < 0) d = -d;
     /* The whole mint stripe, not just its exact centre, is perfect. */
     uint8_t damage = d <= 8 ? 13 : (uint8_t)(3 + ((STRIKE_END / 2 - d) >> 3));
+    /* Only the equipped charm applies: Lens adds two, Tideglass one. */
     if (game.p.charm == LENS) damage += 2;
+    else if (game.p.charm == TIDEGLASS) ++damage;
     b->trust = 0; /* A hit breaks trust, even after mercy was unlocked. */
     if (damage >= b->hp) {
         damage = b->hp;

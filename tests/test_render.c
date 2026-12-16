@@ -1077,6 +1077,90 @@ static void tide_options_view(void) {
     puts("ok: three Tide labels, two-line help band, immediate repaints, no idle draws");
 }
 
+
+/* Phase 10: Tideglass in the two charm surfaces. Three help states,
+   the exact labels inside their boxes, the Journal name in gold with
+   every neighbouring row intact, and no idle repaints. */
+static void charm_view(void) {
+    start();
+    press(0); /* boot to the title */
+    new_game();
+
+    /* A fresh game: nothing unlocked, nothing to switch. */
+    paint();
+    press(CLEAR); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.scene == PAUSED && game.row == 3);
+    int lw = (int)gfx_GetStringWidth("No charm");
+    assert(lw == 59 && box_count(INK, 82, 129, 82 + lw, 137) > 20);
+    int hw = (int)gfx_GetStringWidth("Find a charm to equip it.");
+    assert(hw <= 242);
+    assert(box_count(LILAC, 160 - hw / 2, 187, 160 - hw / 2 + hw, 195) > 40);
+    unsigned frames = count;
+    press(0);
+    assert(count == frames); /* no idle redraw */
+
+    /* Shell and Lens unlocked, Tideglass still Echo-locked: the hint
+       names the Echo requirement inside the 242-pixel hint band. */
+    press(BACK);
+    assert(game.scene == FIELD);
+    game.p.letter = DELIVERED;
+    game.p.progress = BIT(GROTTO);
+    game.p.charm = SHELL;
+    game.redraw = FULL;
+    paint();
+    press(CLEAR); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.scene == PAUSED && game.row == 3);
+    lw = (int)gfx_GetStringWidth("Shell  -1 damage");
+    assert(box_count(INK, 82, 129, 82 + lw, 137) > 20);
+    hw = (int)gfx_GetStringWidth("Echoes make Tideglass. 2nd: switch");
+    assert(hw <= 242);
+    assert(box_count(LILAC, 160 - hw / 2, 187, 160 - hw / 2 + hw, 195) > 40);
+    assert(box_count(LILAC, 160 - hw / 2 - 20, 187, 160 - hw / 2, 195) == 0);
+    assert(box_count(LILAC, 160 - hw / 2 + hw, 187, 160 - hw / 2 + hw + 20, 195) == 0);
+
+    /* All three Echoes: Tideglass equips, the label fits its box and
+       the help reads as plain switching again. */
+    press(BACK);
+    game.p.progress = (uint8_t)(BIT(GROTTO) | MEMORY_FLAGS);
+    game.p.charm = TIDEGLASS;
+    game.redraw = FULL;
+    paint();
+    press(CLEAR); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.scene == PAUSED && game.row == 3);
+    lw = (int)gfx_GetStringWidth("Tideglass  +1 atk, -1 dmg");
+    assert(lw <= 177); /* text column x82 .. border x259 */
+    assert(box_count(INK, 82, 129, 82 + lw, 137) > 30);
+    assert(box_count(INK, 82 + lw, 129, 259, 137) == 0);
+    assert(box_count(INK, 260, 123, 281, 143) == 0);
+    hw = (int)gfx_GetStringWidth("2nd: switch charm");
+    assert(box_count(LILAC, 160 - hw / 2, 187, 160 - hw / 2 + hw, 195) > 40);
+    frames = count;
+    press(0);
+    assert(count == frames);
+
+    /* Field Journal: the equipped name in gold, every neighbour row
+       still where the journal group left it. */
+    press(BACK);
+    press(CLEAR); press(DOWN); press(OK); press(OK);
+    assert(game.scene == JOURNAL);
+    int tw = (int)gfx_GetStringWidth("Tideglass");
+    assert(box_count(GOLD, 104, 168, 104 + tw, 176) > 30);
+    assert(box_count(GOLD, 104 + tw, 168, 196, 176) == 0);
+    assert(box_count(SUN, 70, 15, 250, 32) > 40);     /* FIELD JOURNAL */
+    assert(box_count(MINT, 104, 148, 170, 156) > 20); /* Shell unlocked */
+    assert(box_count(MINT, 104, 158, 170, 166) > 20); /* Lens unlocked */
+    assert(box_count(MINT, 104, 128, 170, 136) > 20); /* Grotto found */
+    assert(box_count(WINE, 104, 108, 170, 116) > 20); /* Beach missing */
+    press(BACK);
+    assert(game.scene == ATLAS);
+    press(BACK);
+    assert(game.scene == PAUSED && game.row == 1);
+    press(UP); press(OK);
+    assert(game.scene == FIELD);
+    compare();
+    puts("ok: Tideglass pause label, three help states, journal name in gold, no escape, no idle draws");
+}
+
 int main(void) {
     assets();
     counter();
@@ -1086,6 +1170,7 @@ int main(void) {
     journal_view();
     echoes_view();
     tide_options_view();
+    charm_view();
     walking();
     faces();
     dialogue();

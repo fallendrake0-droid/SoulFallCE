@@ -463,15 +463,25 @@ void draw_pause(Menu *old) {
         option(60, 60, 200, "Resume", 0);
         option(60, 81, 200, "Map", 1);
         option(60, 102, 200, "Items", 2);
-        option(60, 123, 200, charms[game.p.charm], 3);
+        option(60, 123, 200,
+               charms[game.p.charm < CHARM_COUNT ? game.p.charm : NONE], 3);
         option(60, 144, 200, "Save", 4);
         option(60, 165, 200, "Go to title", 5);
         const char *msg = game.notice;
         if (!msg) {
             if (game.row == 1) msg = "See the whole island";
             else if (game.row == 3) {
-                msg = game.p.letter == DELIVERED || (game.p.progress & BIT(GROTTO)) ?
-                      "2nd: switch charm" : "Find a charm to equip it.";
+                /* Say only what is true right now: Tideglass unlocked
+                   reads as plain switching, a reachable but locked
+                   Tideglass names its Echo requirement, and a player
+                   with nothing to switch keeps the old hint. */
+                if (charm_unlocked(&game.p, TIDEGLASS))
+                    msg = "2nd: switch charm";
+                else if (charm_unlocked(&game.p, SHELL) ||
+                         charm_unlocked(&game.p, LENS))
+                    msg = "Echoes make Tideglass. 2nd: switch";
+                else
+                    msg = "Find a charm to equip it.";
             } else if (game.row == 4) msg = "Replaces last checkpoint";
             else msg = game.p.letter == CARRIED ? "Letter for Fen in Lamplow" : objective();
         }
@@ -588,10 +598,13 @@ void draw_journal(void) {
     text(44, y, LILAC, "Lens");
     text(104, y, lens ? MINT : WINE, lens ? "unlocked" : "locked");
     y += 10;
-    bool worn = game.p.charm == SHELL || game.p.charm == LENS;
+    bool worn = game.p.charm == SHELL || game.p.charm == LENS ||
+                game.p.charm == TIDEGLASS;
     text(44, y, LILAC, "Charm");
     text(104, y, worn ? GOLD : IVORY,
-         game.p.charm == SHELL ? "Shell" : game.p.charm == LENS ? "Lens" : "None");
+         game.p.charm == SHELL ? "Shell" :
+         game.p.charm == LENS ? "Lens" :
+         game.p.charm == TIDEGLASS ? "Tideglass" : "None");
     y += 10;
     text(44, y, LILAC, "Pack");
     text(104, y, IVORY, "bun ");

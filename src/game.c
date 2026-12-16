@@ -124,7 +124,7 @@ static bool valid_scene(uint8_t scene, uint8_t row) {
         return game.resume == FIELD && game.p.room < ROOM_COUNT &&
                game.p.hp && game.p.hp <= max_hp(&game.p);
     if (scene == FIELD || scene == TALK || scene == RESPONSE) {
-        if (game.p.room >= ROOM_COUNT || game.p.charm > LENS ||
+        if (game.p.room >= ROOM_COUNT || game.p.charm >= CHARM_COUNT ||
             game.p.x < 8 || game.p.x > 248 || game.p.y < 8 || game.p.y > 152) return false;
         if (scene == FIELD) return true;
         if (!game.talk.page || game.talk.shown > game.talk.length) return false;

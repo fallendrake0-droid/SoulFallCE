@@ -1,4 +1,4 @@
-SoulFallCE: The Tide Bell                                  Version 9.2
+SoulFallCE: The Tide Bell                                  Version 10.2
 An original adventure for the colour TI-84 Plus CE (320 x 240, eZ80)
 
 Target: TI-OS 5.3.6.0022. No OS change, shell, Python app or computer-side
@@ -35,7 +35,9 @@ Arrows move and select. 2nd or ENTER confirms, inspects a nearby spark,
 reveals text or advances a page. DEL goes back. CLEAR pauses. Choose Options
 on the title for instant text or to pick the tide: standard (the original
 combat), gentle (less damage, longer guard) or tempest (faster shots,
-shorter guard, slightly harder hits). Start east past Pip the moth.
+shorter guard, slightly harder hits). The pause menu's charm row cycles
+no charm, Shell, Lens and Tideglass; Tideglass appears once you hold all
+three memory Echoes. Start east past Pip the moth.
 
 ACT builds trust. Read the hint, dodge the sparks with your gold light, and
 try MERCY > Spare when all trust boxes fill. FIGHT: tap confirm when the

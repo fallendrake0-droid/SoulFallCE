@@ -591,3 +591,101 @@ void test_fifth(void) {
     game_init();
     puts("ok: fifth archive bit, four-bit records, reserved bits, id bounds, failed write");
 }
+
+/* Phase 10: the fourth charm crosses the save boundary with no new
+   field. Value 3 loads only beside all three Echoes, old 0-2 records
+   are untouched, anything above 3 is refused on read and on write, and
+   the ending archive is never one of the bytes a charm can move. */
+void test_charm_save(void) {
+    static const uint8_t phase7[] = {
+        'S', 'F', 1, 0, 0, 40, 80, 20, 2, 1, 0, 0, 0, 0, 0, 0, 0xc8, 0xbc
+    };
+    static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+    static const uint8_t bad[] = {CHARM_COUNT, CHARM_COUNT + 1, UINT8_MAX};
+    Player loaded;
+    unsigned before;
+
+    /* Charm stays byte 11 of the 12-byte Player in an 18-byte record. */
+    assert(sizeof(Player) == 12 && offsetof(Player, charm) == 11);
+    /* Record map: payload at 4, so cleared is data[10], progress 12,
+       letter 13 and charm 15. */
+
+    memset(vars, 0, sizeof vars);
+    vars[0].exists = true;
+    vars[0].size = sizeof phase7;
+    memcpy(vars[0].data, phase7, sizeof phase7);
+    assert(save_load(&loaded) == READY && loaded.charm == NONE);
+
+    /* Old SHELL record: letter delivered with Clack already cleared. */
+    vars[0].data[10] = BIT(CLACK);
+    vars[0].data[13] = DELIVERED;
+    vars[0].data[15] = SHELL;
+    fix_save_crc(0);
+    assert(save_load(&loaded) == READY && loaded.charm == SHELL);
+
+    /* Old LENS record: the Grotto cache with Clack already cleared. */
+    memcpy(vars[0].data, phase7, sizeof phase7);
+    vars[0].data[10] = BIT(CLACK);
+    vars[0].data[12] = BIT(GROTTO);
+    vars[0].data[15] = LENS;
+    fix_save_crc(0);
+    assert(save_load(&loaded) == READY && loaded.charm == LENS);
+
+    /* TIDEGLASS loads only when all three Echoes are present. */
+    memcpy(vars[0].data, phase7, sizeof phase7);
+    vars[0].data[12] = MEMORY_FLAGS;
+    vars[0].data[15] = TIDEGLASS;
+    fix_save_crc(0);
+    assert(save_load(&loaded) == READY && loaded.charm == TIDEGLASS);
+    for (uint8_t i = 0; i < 3; ++i) {
+        vars[0].data[12] = (uint8_t)(MEMORY_FLAGS & ~mbits[i]);
+        fix_save_crc(0);
+        assert(save_load(&loaded) == DAMAGED);
+    }
+
+    /* Ids above 3 are rejected even with every progress bit set. */
+    for (uint8_t i = 0; i < sizeof bad; ++i) {
+        vars[0].data[12] = MEMORY_FLAGS;
+        vars[0].data[15] = bad[i];
+        fix_save_crc(0);
+        assert(save_load(&loaded) == DAMAGED);
+    }
+
+    /* A real Tideglass checkpoint round-trips byte for byte. */
+    memset(vars, 0, sizeof vars);
+    new_game();
+    game.p.progress = MEMORY_FLAGS;
+    game.p.charm = TIDEGLASS;
+    before = writes;
+    assert(save_write(&game.p));
+    assert(writes == before + 1 && vars[0].size == 18 &&
+           vars[0].data[0] == 'S' && vars[0].data[2] == 1);
+    memset(&loaded, 0xaa, sizeof loaded);
+    assert(save_load(&loaded) == READY && !memcmp(&game.p, &loaded, sizeof loaded));
+
+    /* Missing one Echo, or an id above 3, refuses the write and never
+       reaches storage. */
+    game.p.progress = (uint8_t)(MEMORY_FLAGS & ~MEMORY_DAWN);
+    assert(!save_write(&game.p) && writes == before + 1);
+    game.p.progress = MEMORY_FLAGS;
+    game.p.charm = CHARM_COUNT;
+    assert(!save_write(&game.p) && writes == before + 1);
+
+    /* The ending archive keeps its bytes through every charm save. */
+    memset(vars, 0, sizeof vars);
+    vars[2].exists = vars[3].exists = true;
+    vars[2].size = vars[3].size = 7;
+    memcpy(vars[2].data, "S,E,1,7", 7);
+    memcpy(vars[3].data, "S,E,1,7", 7);
+    new_game();
+    game.p.progress = MEMORY_FLAGS;
+    game.p.charm = TIDEGLASS;
+    assert(save_write(&game.p));
+    assert(vars[2].size == 7 && vars[3].size == 7 &&
+           !memcmp(vars[2].data, "S,E,1,7", 7) &&
+           !memcmp(vars[3].data, "S,E,1,7", 7));
+
+    memset(vars, 0, sizeof vars);
+    game_init();
+    puts("ok: old charm records, Tideglass round-trip, missing-Echo and id rejection, archive untouched");
+}

@@ -55,9 +55,11 @@ static bool valid(const Player *p) {
         (done & ~ALL_KEEPERS) || (p->spared & ~done) || (p->progress & ~PROGRESS_FLAGS) ||
         p->stock[BUN] > (p->progress & BIT(BEACH) ? 4 : 2) ||
         p->stock[TEA] > 1 + count_bits(p->progress & (BIT(LOCKS) | BIT(STAIR))) ||
-        p->tune > 3 || p->letter > DELIVERED || p->charm > LENS ||
-        (p->charm == LENS && !(p->progress & BIT(GROTTO))) ||
-        (p->charm == SHELL && p->letter != DELIVERED)) return false;
+        p->tune > 3 || p->letter > DELIVERED ||
+        /* Charm 3 (Tideglass) validates through the shared unlock rule:
+           all three memory Echoes, never a spare count. Values above 3
+           are rejected by the same bounds check. */
+        !charm_unlocked(p, p->charm)) return false;
     if (!(done & BIT(CLACK)) && (p->room >= QUAY || done || p->tune ||
         p->letter == DELIVERED || (p->progress & (BIT(GROTTO) | BIT(STAIR))))) return false;
     if ((done & BIT(BRIAR)) && p->tune != 3) return false;

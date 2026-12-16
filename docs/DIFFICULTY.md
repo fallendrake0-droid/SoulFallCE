@@ -1,9 +1,11 @@
 # SoulFallCE difficulty: Standard, Gentle and Tempest
 
-Version 9.2 adds one optional combat mode to the two the game already
-had. Nothing else changes: no new rooms, enemies, encounters, items,
+Version 9.2 added one optional combat mode to the two the game already
+had. Nothing else changed: no new rooms, enemies, encounters, items,
 title rows or pause-menu rows, and no new persistent data. Players who
-never open Options keep the exact combat they had in 8.2.
+never open Options keep the exact combat they had in 8.2. Phase 10
+(Tideglass) preserved every value on this page unchanged — see
+[CHARMS.md](CHARMS.md).
 
 ## The three modes
 
@@ -107,9 +109,12 @@ to 0 — that is the pre-existing 8.2 behaviour, unchanged.
 
 ## Tests
 
-`make check` runs **39 groups** (27 in `build/check`, 12 in
-`build/check-render`) and **2,519 cold paints** under AddressSanitizer
-and UndefinedBehaviorSanitizer, all fatal. New coverage:
+At the 9.2 release `make check` ran **39 groups** (27 in `build/check`,
+12 in `build/check-render`) and **2,519 cold paints** under
+AddressSanitizer and UndefinedBehaviorSanitizer, all fatal; the 10.2
+suite keeps every one of those groups and adds the Phase 10 charm
+groups (45 groups, 2,546 cold paints — [CHARMS.md](CHARMS.md)).
+Coverage added in Phase 9:
 
 - **tide selector:** both wrap directions with `2nd`, `ENTER`,
   `RIGHT` and `LEFT`, simultaneous opposing keys (one step, forward

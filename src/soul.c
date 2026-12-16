@@ -83,10 +83,12 @@ void soul_begin(void) {
     if (++b->turn == ATTACK_CYCLE) b->turn = 0;
     s->limit = (b->id < GALE ? 132 : 164) - b->trust * 12;
     /* Standard keeps the base power; Gentle subtracts one; Tempest
-       adds one after charm mitigation, so Shell still nets -1 in every
-       mode it is equipped in. GENTLE and TEMPEST never stack. */
+       adds one after charm mitigation, so Shell and Tideglass each
+       net -1 in every mode they are equipped in. GENTLE and TEMPEST
+       never stack, and Tideglass mirrors Shell exactly here. */
     s->power = enemies[b->id].power + TEMPEST_ON -
-               (game.p.charm == SHELL) - !!(game.settings & GENTLE);
+               ((game.p.charm == SHELL) || (game.p.charm == TIDEGLASS)) -
+               !!(game.settings & GENTLE);
     screen(DODGE);
 }
 

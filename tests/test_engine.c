@@ -282,7 +282,9 @@ static void invalid_payloads(void) {
     game.resume = FIELD;
     expect_fault(PAUSED, 0);
     new_game();
-    game.p.charm = LENS + 1;
+    /* 3 is Tideglass (Phase 10) and now valid; the first out-of-range
+       charm value must still fail closed. */
+    game.p.charm = CHARM_COUNT;
     expect_fault(PAUSED, 0);
     new_game();
     game.resume = TALK;
