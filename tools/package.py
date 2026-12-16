@@ -63,6 +63,9 @@ def main():
     # Phase 9: the difficulty report documents the three Tide modes.
     files["docs/DIFFICULTY.md"] = Path("docs/DIFFICULTY.md").read_bytes()
     files["docs/CHARMS.md"] = Path("docs/CHARMS.md").read_bytes()
+    # Phase 11: the Daybreak report documents the sixth ending, its
+    # unlock rule, the priority table and the six-bit archive.
+    files["docs/DAYBREAK.md"] = Path("docs/DAYBREAK.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

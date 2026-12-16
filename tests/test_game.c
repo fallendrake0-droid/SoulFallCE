@@ -108,6 +108,8 @@ static void gallery_test(void) {
     tap(DOWN);
     assert(game.row == 4); /* Phase 8: the fifth ending row */
     tap(DOWN);
+    assert(game.row == 5); /* Phase 11: the sixth ending row */
+    tap(DOWN);
     assert(game.row == 0); /* wraps within the gallery */
     tap(BACK);
     assert(game.scene == TITLE && game.row == GALLERY_ROW);
@@ -178,27 +180,29 @@ static void gallery_test(void) {
     tap(BACK);
     assert(game.scene == TITLE);
 
-    /* An invalid gallery cursor fails closed: the gallery now has five
-       rows (0..4), so row 5 is the first impossible cursor. */
+    /* An invalid gallery cursor fails closed: the gallery has six
+       rows (0..5) since Phase 11, so ENDING_COUNT is the first
+       impossible cursor. */
     game.scene = GALLERY;
-    game.row = 5;
+    game.row = ENDING_COUNT;
     game.redraw = FULL;
     Input quiet = {0};
     assert(!game_step(&quiet)); /* invalid cursor fails closed */
     assert(game.scene == EXIT);
 
-    /* An invalid ending id is rejected before any view. REMEMBRANCE
-       occupies id 4, so 5 is the first impossible ending. */
+    /* An invalid ending id is rejected before any view. Ids 0..5 all
+       belong to an ending, so ENDING_COUNT is the first impossible
+       one. */
     game.scene = ENDING;
     game.row = 0;
-    game.ending = 5;
+    game.ending = ENDING_COUNT;
     game.end_origin = END_LIVE;
     game.redraw = FULL;
     assert(!game_step(&quiet)); /* bad ending id fails closed */
     assert(game.scene == EXIT);
 
     game_init();
-    puts("ok: six-row title, gallery locks and notices, archived view read-only, fail-closed cursors");
+    puts("ok: six-row title, six-row gallery locks and notices, archived view read-only, fail-closed cursors");
 }
 
 /* Phase 7: the Field Journal route (pause -> map -> journal -> back),
@@ -1033,14 +1037,19 @@ static void settle(uint8_t id, bool spare) {
     assert(game.scene == FIELD); /* cannot farm an encounter */
 }
 
-static void play(uint8_t peaceful, bool post, bool stay, bool memories,
-                 uint8_t ending) {
+/* The Player state the final choice inherits: captured in play_full
+   immediately before the last Tide Bell, so a route can prove the
+   ending decision itself writes no Player byte. */
+static Player before_final;
+
+static void play_full(uint8_t peaceful, bool post, bool stay, bool memories,
+                      bool late, uint8_t ending) {
     title_screen();
     if (game.row) tap(UP);
     tap(OK); tap(OK); tap(OK);
     assert(game.scene == FIELD && !game.p.cleared && game.p.hp == 20);
     for (int i = 0; i < 4; ++i) step(UP);
-    if (memories) {
+    if (memories && !late) {
         visit(MEMORY); /* the memory of the Keel */
         assert(game.p.progress & MEMORY_KEEL);
     }
@@ -1055,7 +1064,7 @@ static void play(uint8_t peaceful, bool post, bool stay, bool memories,
     door(EXIT_E, LOCKS); /* shut until Clack is resolved */
     settle(CLACK, peaceful & BIT(CLACK));
     door(EXIT_E, QUAY);
-    if (memories) {
+    if (memories && !late) {
         visit(MEMORY); /* the memory of the Lantern */
         assert(game.p.progress & MEMORY_LANTERN);
     }
@@ -1070,7 +1079,7 @@ static void play(uint8_t peaceful, bool post, bool stay, bool memories,
     assert(game.p.tune == 3);
     settle(BRIAR, peaceful & BIT(BRIAR));
     door(EXIT_N, QUAY); door(EXIT_E, GROTTO);
-    if (memories) {
+    if (memories && !late) {
         visit(MEMORY); /* the memory of the Dawn */
         assert(game.p.progress & MEMORY_DAWN);
     }
@@ -1092,10 +1101,37 @@ static void play(uint8_t peaceful, bool post, bool stay, bool memories,
     assert(game.scene == FIELD);
     settle(VESPER, peaceful & BIT(VESPER));
     assert(max_hp(&game.p) == 30 && game.p.spared == peaceful);
-    assert(((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS) == memories);
+    if (!late)
+        assert(((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS) == memories);
+    if (memories && late) {
+        /* A second collection order for the same route: the three
+           fragments last and in reverse - Dawn in the Grotto, the
+           Lantern in the Quay, the Keel on the Beach - then back up
+           to the bell. */
+        door(EXIT_S, STAIR);
+        door(EXIT_S, QUAY);
+        door(EXIT_E, GROTTO);
+        visit(MEMORY);
+        assert(game.p.progress & MEMORY_DAWN);
+        door(EXIT_W, QUAY);
+        visit(MEMORY);
+        assert(game.p.progress & MEMORY_LANTERN);
+        door(EXIT_W, LOCKS);
+        door(EXIT_W, BEACH);
+        visit(MEMORY);
+        assert(game.p.progress & MEMORY_KEEL);
+        door(EXIT_E, LOCKS);
+        door(EXIT_E, QUAY);
+        door(EXIT_N, STAIR);
+        door(EXIT_N, CROWN);
+        assert((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS);
+    }
     visit(BELL); tap(BACK);
     assert(game.scene == FIELD);
     visit(BELL);
+    /* The walk to the bell is over; the decision itself must not move
+       or rewrite a single Player byte. */
+    before_final = game.p;
     if (stay) tap(RIGHT);
     tap(OK);
     assert(game.scene == ENDING && game.ending == ending);
@@ -1105,6 +1141,12 @@ static void play(uint8_t peaceful, bool post, bool stay, bool memories,
     assert(game.archive_mask & BIT(ending));
     tap(OK);
     assert(game.scene == TITLE);
+}
+
+/* The original five-argument entry: no late fragments. */
+static void play(uint8_t peaceful, bool post, bool stay, bool memories,
+                 uint8_t ending) {
+    play_full(peaceful, post, stay, memories, false, ending);
 }
 
 /* Stand wherever the fragment in `room` is nearest and interact with it
@@ -1488,9 +1530,11 @@ static void patterns_by_mode(void) {
     puts("ok: seven patterns x three modes - velocities, no-hit routes, bounds and shot limits");
 }
 
-/* Phase 9: the difficulty never changes where a route ends. All five
-   endings stay obtainable under every mode with the same scripted
-   inputs, and no route writes the mode back into settings. */
+/* Phase 9: the difficulty never changes where a route ends. Every
+   ending stays obtainable under every mode with the same scripted
+   inputs — including Daybreak, whose five preconditions the full
+   peaceful route meets identically in all three modes — and no route
+   writes the mode back into settings. */
 static void difficulty_routes(void) {
     static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
     for (uint8_t m = 0; m < 3; ++m) {
@@ -1502,12 +1546,15 @@ static void difficulty_routes(void) {
         play(0, false, false, false, SILENCE);
         play(BIT(NIB), false, false, false, ECHO);
         play(BIT(GALE) | BIT(CLACK), true, true, false, WATCH);
-        play(ALL_KEEPERS, true, false, true, REMEMBRANCE);
+        play(ALL_KEEPERS, true, false, true, DAYBREAK);
+        /* The fifth ending still routes when exactly one Daybreak
+           precondition is missing: the letter stays unsent. */
+        play(ALL_KEEPERS, false, false, true, REMEMBRANCE);
         assert(game.settings == (uint8_t)(modes[m] | INSTANT));
         assert(game.p.cleared == ALL_KEEPERS && game.p.spared == ALL_KEEPERS);
     }
     game_init();
-    puts("ok: five endings on full routes in standard, gentle and tempest");
+    puts("ok: six endings on full routes in standard, gentle and tempest");
 }
 
 
@@ -1778,9 +1825,195 @@ static void charm_difficulty(void) {
     puts("ok: charm x difficulty power table, guards 30/45/20, all enemies in range, velocities untouched");
 }
 
+/* Phase 11: the real TALK ring against the current game state; the
+   helper and the interaction must never disagree. */
+static uint8_t ring_state(bool stay) {
+    game.scene = TALK;
+    game.talk.page = "x";
+    game.talk.length = 1;
+    game.talk.shown = 1;
+    game.talk.choice = FINAL;
+    game.talk.speaker = "Tide Bell";
+    game.talk.face = CHIME;
+    game.row = stay ? 1 : 0;
+    tap(OK);
+    assert(game.scene == ENDING && game.end_origin == END_LIVE);
+    assert(game.end_stored && (game.archive_mask & BIT(game.ending)));
+    if (!stay)
+        assert(daybreak_ready(&game.p) == (game.ending == DAYBREAK));
+    return game.ending;
+}
+
+/* Assemble one final-choice state and ring it for real. */
+static uint8_t ring(uint8_t memories, uint8_t spared, uint8_t letter,
+                    uint8_t caches, uint8_t tune, bool stay) {
+    game_init();
+    new_game();
+    game.p.progress |= (uint8_t)(memories | caches);
+    game.p.spared = spared;
+    game.p.cleared = spared; /* spared implies cleared */
+    game.p.letter = letter;
+    game.p.tune = tune;
+    return ring_state(stay);
+}
+
+/* The five preconditions filled in, on the current game state. */
+static void fill_full(void) {
+    game.p.progress |= (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS);
+    game.p.spared = ALL_KEEPERS;
+    game.p.cleared = ALL_KEEPERS;
+    game.p.letter = DELIVERED;
+    game.p.tune = 3;
+}
+
+/* Phase 11: the sixth ending's decision matrix. Stay always wins;
+   Daybreak needs all five preconditions; with exactly one missing the
+   fifth ending (or one of the original four) still decides, so
+   REMEMBRANCE stays independently reachable. */
+static void daybreak_rules(void) {
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    Player p, before;
+
+    /* The complete set rings Daybreak; Stay still watches. */
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 3, false) == DAYBREAK);
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 3, true) == WATCH);
+
+    /* Any single missing precondition falls back to Remembrance. */
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, 0, 3, false) == REMEMBRANCE);
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, CARRIED, CACHE_ROOMS, 3, false) == REMEMBRANCE);
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 2, false) == REMEMBRANCE);
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 0, false) == REMEMBRANCE);
+
+    /* Missing an Echo means no Daybreak; with every Echo but not every
+       spare the original four decide. */
+    assert(ring(MEMORY_KEEL, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 3, false) == CHORUS);
+    assert(ring(MEMORY_FLAGS, BIT(NIB), DELIVERED, CACHE_ROOMS, 3, false) == ECHO);
+    assert(ring(MEMORY_FLAGS, 0, DELIVERED, CACHE_ROOMS, 3, false) == SILENCE);
+    assert(ring(0, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 3, false) == CHORUS);
+    assert(ring(0, BIT(NIB), DELIVERED, CACHE_ROOMS, 3, false) == ECHO);
+
+    /* Every charm gives the same answer... */
+    for (uint8_t c = 0; c < CHARM_COUNT; ++c) {
+        game_init();
+        new_game();
+        fill_full();
+        game.p.charm = c;
+        assert(ring_state(false) == DAYBREAK);
+    }
+    /* ...and so does every difficulty, which the ring never reads. */
+    for (uint8_t m = 0; m < 3; ++m) {
+        game_init();
+        new_game();
+        game.settings = (uint8_t)(modes[m] | INSTANT);
+        fill_full();
+        assert(ring_state(false) == DAYBREAK);
+        assert(game.settings == (uint8_t)(modes[m] | INSTANT));
+    }
+
+    /* The pure helper: NULL fails, it never mutates the Player it
+       reads, and every prerequisite fails on its own. */
+    memset(&p, 0, sizeof p);
+    p.spared = ALL_KEEPERS;
+    p.progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS);
+    p.letter = DELIVERED;
+    p.tune = 3;
+    assert(daybreak_ready(&p));
+    assert(!daybreak_ready(NULL));
+    before = p;
+    assert(daybreak_ready(&p));
+    assert(!memcmp(&before, &p, sizeof p));
+
+    p.spared = BIT(NIB);
+    assert(!daybreak_ready(&p));
+    p.spared = ALL_KEEPERS;
+    p.progress &= (uint8_t)~MEMORY_KEEL;
+    assert(!daybreak_ready(&p));
+    p.progress |= MEMORY_KEEL;
+    p.progress &= (uint8_t)~MEMORY_LANTERN;
+    assert(!daybreak_ready(&p));
+    p.progress |= MEMORY_LANTERN;
+    p.progress &= (uint8_t)~MEMORY_DAWN;
+    assert(!daybreak_ready(&p));
+    p.progress |= MEMORY_DAWN;
+    p.progress &= (uint8_t)~BIT(GROTTO); /* one cache */
+    assert(!daybreak_ready(&p));
+    p.progress |= BIT(GROTTO);
+    p.progress &= (uint8_t)~BIT(STAIR);  /* another cache */
+    assert(!daybreak_ready(&p));
+    p.progress |= BIT(STAIR);
+    p.letter = CARRIED;
+    assert(!daybreak_ready(&p));
+    p.letter = DELIVERED;
+    p.tune = 2;
+    assert(!daybreak_ready(&p));
+    p.tune = 3;
+
+    /* Out-of-range values fail closed, and the same facts in a
+       different build order give the same answer. */
+    p.tune = 4;
+    assert(!daybreak_ready(&p));
+    p.tune = 3;
+    p.letter = 3;
+    assert(!daybreak_ready(&p));
+    p.letter = DELIVERED;
+    p.spared = 0xff;
+    assert(!daybreak_ready(&p));
+    before = p;
+    assert(!daybreak_ready(&p));
+    assert(!memcmp(&before, &p, sizeof p)); /* no mutation on false */
+
+    memset(&p, 0, sizeof p);
+    p.tune = 3;
+    p.letter = DELIVERED;
+    p.progress = (uint8_t)(CACHE_ROOMS | MEMORY_FLAGS);
+    p.spared = ALL_KEEPERS;
+    assert(daybreak_ready(&p));
+
+    game_init();
+    puts("ok: Daybreak five-prerequisite matrix, Stay override, charm and mode independence, NULL and purity");
+}
+
+/* Phase 11: the sixth ending through two real peaceful playthroughs -
+   the scripted route, and the same route collecting the three Echoes
+   last in reverse order. The final choice writes no Player byte, the
+   archive keeps bit 5, and the mid-route checkpoint still loads. */
+static void daybreak_route(void) {
+    Player loaded;
+
+    /* No game_init here: like the routes above, this run inherits the
+       title flow (and its INSTANT text mode) from the previous group. */
+    play_full(ALL_KEEPERS, true, false, true, false, DAYBREAK);
+    assert(game.scene == TITLE);
+    assert(game.p.letter == DELIVERED && game.p.tune == 3);
+    assert((game.p.progress & CACHE_ROOMS) == CACHE_ROOMS);
+    assert((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS);
+    assert(game.p.spared == ALL_KEEPERS && game.p.cleared == ALL_KEEPERS);
+    assert(game.archive_mask & BIT(DAYBREAK));
+    /* The final choice changed no Player byte. */
+    assert(!memcmp(&before_final, &game.p, sizeof before_final));
+    /* The mid-route checkpoint still loads. */
+    assert(save_load(&loaded) == READY);
+
+    /* Second order: the Echoes collected last, Dawn then Lantern then
+       Keel, with deterministic inputs throughout. */
+    play_full(ALL_KEEPERS, true, false, true, true, DAYBREAK);
+    assert(game.scene == TITLE);
+    assert(game.p.letter == DELIVERED && game.p.tune == 3);
+    assert((game.p.progress & CACHE_ROOMS) == CACHE_ROOMS);
+    assert((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS);
+    assert(game.p.spared == ALL_KEEPERS && game.p.cleared == ALL_KEEPERS);
+    assert(game.archive_mask & BIT(DAYBREAK));
+    assert(!memcmp(&before_final, &game.p, sizeof before_final));
+    assert(save_load(&loaded) == READY);
+
+    game_init();
+    puts("ok: Daybreak full route, reverse-order Echoes, untouched Player, live checkpoint");
+}
+
 void test_progress(void);
 void test_fifth(void);
 void test_charm_save(void);
+void test_daybreak(void);
 
 int main(void) {
     test_save();
@@ -1788,6 +2021,7 @@ int main(void) {
     test_progress();
     test_fifth();
     test_charm_save();
+    test_daybreak();
     test_engine();
     gallery_test();
     journal_test();
@@ -1804,12 +2038,15 @@ int main(void) {
     play(0, false, false, false, SILENCE);
     play(BIT(NIB), false, false, false, ECHO);
     play(BIT(GALE) | BIT(CLACK), true, true, false, WATCH);
-    /* The fifth ending, reached through a real peaceful playthrough
-       with all three fragments collected on the way. */
-    play(ALL_KEEPERS, true, false, true, REMEMBRANCE);
+    /* The sixth ending, reached through a real peaceful playthrough:
+       letter delivered, chimes at three, all four caches, all three
+       fragments and every keeper spared. */
+    play(ALL_KEEPERS, true, false, true, DAYBREAK);
     tap(CLEAR);
     assert(game.scene == EXIT);
-    puts("ok: five complete routes, all encounters and endings, checkpoint/continue, restart");
+    puts("ok: six complete routes, all encounters and endings, checkpoint/continue, restart");
+    daybreak_route();
+    daybreak_rules();
     tide_options();
     tempest_rules();
     patterns_by_mode();

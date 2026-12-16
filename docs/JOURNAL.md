@@ -6,7 +6,7 @@
 objective, Pip's letter, the Bellwood chimes, the four treasure caches,
 the three memory echoes, the two charms, the pack, HP and all five
 keepers — straight from the twelve-byte `Player` and the world tables.
-Nothing about the seven-room world, the five endings, the ending
+Nothing about the seven-room world, the six endings, the ending
 archive, the checkpoints, the battle system, the movement or the world
 map changes.
 
@@ -138,8 +138,8 @@ Phase 8 renames one field and widens one mask — nothing else:
 - The ending archive keeps its exact seven-byte record in
   `SFCETA`/`SFCETB`: magic, version 1, sequence, mask bits and the
   little-endian CRC-16/CCITT, with the same two-copy recovery rules.
-  Only the valid mask grew, from `0x0f` to `0x1f`, to admit the fifth
-  ending's bit.
+  Only the valid mask grew: `0x0f` → `0x1f` in 8.2 for the fifth
+  ending's bit, then `0x1f` → `0x3f` in 11.2 for DAYBREAK's.
 - No journal field is added to `Player`, the checkpoint or the archive,
   and no third archive exists.
 

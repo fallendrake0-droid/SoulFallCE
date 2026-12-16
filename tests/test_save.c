@@ -251,11 +251,13 @@ void test_archive(void) {
     assert(archive_load(&mask) == ARCHIVE_READY && mask == (BIT(CHORUS) | BIT(ECHO)));
 
     /* Already recorded: idempotent, no write. An invalid ending id
-       never reaches storage; REMEMBRANCE owns id 4, so 5 is the first
-       rejected id (Phase 8). */
+       never reaches storage; ids 0..5 all belong to an ending since
+       Phase 11 (5 is DAYBREAK), so ENDING_COUNT is the first rejected
+       id. */
     before = writes;
     assert(archive_record(CHORUS, &mask) && mask == (BIT(CHORUS) | BIT(ECHO)));
-    assert(!archive_record(5, &mask) && writes == before);
+    assert(!archive_record(ENDING_COUNT, &mask) && writes == before);
+    assert(!archive_record((uint8_t)(ENDING_COUNT + 1), &mask) && writes == before);
 
     /* Cross-corruption independence: the older copy still reads after
        the newer one is damaged (the surviving mask is its own truth),
@@ -317,9 +319,14 @@ void test_archive(void) {
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_DAMAGED);
     vars[2].data[2] = 1;
-    vars[2].data[4] = 0x20; /* bit 5: bits 5..7 stay reserved */
+    vars[2].data[4] = 0x40; /* bit 6: bits 6..7 stay reserved */
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_DAMAGED);
+    /* Phase 11: bit 5 is DAYBREAK, so a pre-11.2 mask of 0x1f loads
+       unchanged — old records stay readable. */
+    vars[2].data[4] = 0x1f;
+    fix_crc(2);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x1f);
     vars[2].data[4] = BIT(CHORUS);
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(CHORUS));
@@ -533,16 +540,17 @@ void test_progress(void) {
     puts("ok: progress offset 8, old checkpoints, eight echo round-trips, reserved bit");
 }
 
-/* Phase 8: the fifth archive bit. Format and record stay exactly seven
-   bytes; only the valid mask grows from 0x0f to 0x1f. */
+/* Phase 8: the fifth archive bit, grown again in Phase 11 to the
+   sixth (DAYBREAK). Format and record stay exactly seven bytes; only
+   the valid mask grows: 0x0f -> 0x1f -> 0x3f. */
 void test_fifth(void) {
     uint8_t mask = 0;
     unsigned before;
-    static const uint8_t bad_bits[3] = {0x20, 0x40, 0x80};
+    static const uint8_t bad_bits[3] = {0x40, 0x80, 0xc0};
 
-    /* All five ids write and read back through the real API. */
+    /* All six ids write and read back through the real API. */
     memset(vars, 0, sizeof vars);
-    for (uint8_t id = 0; id <= REMEMBRANCE; ++id) {
+    for (uint8_t id = 0; id < ENDING_COUNT; ++id) {
         assert(archive_record(id, &mask));
         assert(mask & BIT(id));
         assert(vars[2].size == 7 || vars[3].size == 7);
@@ -555,12 +563,16 @@ void test_fifth(void) {
     put_record(2, 7, 0x0f);
     assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x0f);
 
-    /* Bit 4 alone is a valid REMEMBRANCE record. */
+    /* Bit 4 alone is a valid REMEMBRANCE record; bit 5 alone is a
+       valid DAYBREAK record (a 10.2 mask of 0x1f loads unchanged). */
     memset(vars, 0, sizeof vars);
     put_record(2, 0, BIT(REMEMBRANCE));
     assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(REMEMBRANCE));
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(DAYBREAK));
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(DAYBREAK));
 
-    /* Bits 5..7 remain invalid on read. */
+    /* Bits 6..7 remain invalid on read. */
     for (uint8_t i = 0; i < 3; ++i) {
         memset(vars, 0, sizeof vars);
         put_record(2, 0, BIT(CHORUS));
@@ -569,12 +581,13 @@ void test_fifth(void) {
         assert(archive_load(&mask) == ARCHIVE_DAMAGED && mask == 0);
     }
 
-    /* Id 5 and above never reach storage. */
+    /* Id ENDING_COUNT and above never reach storage (Phase 11: id 5
+       is DAYBREAK and belongs to an ending). */
     memset(vars, 0, sizeof vars);
     put_record(2, 0, BIT(CHORUS));
     before = writes;
     mask = 0x5a;
-    assert(!archive_record(5, &mask) && writes == before && mask == 0x5a);
+    assert(!archive_record(ENDING_COUNT, &mask) && writes == before && mask == 0x5a);
     assert(!archive_record(UINT8_MAX, &mask) && writes == before && mask == 0x5a);
 
     /* A failed REMEMBRANCE write reports failure, touches no mask and
@@ -589,7 +602,7 @@ void test_fifth(void) {
 
     memset(vars, 0, sizeof vars);
     game_init();
-    puts("ok: fifth archive bit, four-bit records, reserved bits, id bounds, failed write");
+    puts("ok: fifth and sixth archive bits, four-bit records, reserved bits, id bounds, failed write");
 }
 
 /* Phase 10: the fourth charm crosses the save boundary with no new
@@ -688,4 +701,117 @@ void test_charm_save(void) {
     memset(vars, 0, sizeof vars);
     game_init();
     puts("ok: old charm records, Tideglass round-trip, missing-Echo and id rejection, archive untouched");
+}
+
+/* Phase 11: the sixth archive bit through the real storage API. All
+   six ids record into the same seven-byte format, old masks load
+   unchanged, ids at or above ENDING_COUNT never write, a failed
+   Daybreak write sets no bit, and wrap, backup, ambiguity and the
+   checkpoint stay exactly as they were. */
+void test_daybreak(void) {
+    uint8_t mask = 0;
+    unsigned before;
+    Player loaded;
+    static const uint8_t bad[3] = {0x40, 0x80, 0xc0};
+
+    /* All six ids record; the final mask is exactly 0x3f. */
+    memset(vars, 0, sizeof vars);
+    for (uint8_t id = 0; id < ENDING_COUNT; ++id) {
+        assert(archive_record(id, &mask));
+        assert(mask & BIT(id));
+    }
+    assert(mask == 0x3f && mask == ARCHIVE_VALID_MASK);
+    assert(archive_load(&mask) == ARCHIVE_READY && (mask & BIT(DAYBREAK)));
+    /* Idempotent: Daybreak is already recorded, so no write. */
+    before = writes;
+    assert(archive_record(DAYBREAK, &mask) && writes == before);
+
+    /* Old masks load unchanged: 10.2's five-bit record and 7.2's
+       four-bit record, with no migration. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 9, 0x1f);
+    put_record(3, 10, 0x1f);
+    assert(archive_load(&mask) == ARCHIVE_READY && mask == 0x1f);
+    memset(vars, 0, sizeof vars);
+    put_record(2, 9, 0x0f);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x0f);
+
+    /* Bits 6 and 7 - alone or together - stay invalid on read. */
+    for (uint8_t i = 0; i < 3; ++i) {
+        memset(vars, 0, sizeof vars);
+        put_record(2, 0, BIT(CHORUS));
+        vars[2].data[4] = bad[i];
+        fix_crc(2);
+        assert(archive_load(&mask) == ARCHIVE_DAMAGED && mask == 0);
+    }
+
+    /* Ids at or above ENDING_COUNT never reach storage. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(CHORUS));
+    before = writes;
+    mask = 0x5a;
+    assert(!archive_record(ENDING_COUNT, &mask) && writes == before && mask == 0x5a);
+    assert(!archive_record((uint8_t)(ENDING_COUNT + 2), &mask) &&
+           writes == before && mask == 0x5a);
+
+    /* A failed Daybreak write sets no bit and touches no storage; the
+       retry (the ending screen's DEL) succeeds. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(REMEMBRANCE));
+    mask = BIT(REMEMBRANCE);
+    before = writes;
+    fail_open = true;
+    assert(!archive_record(DAYBREAK, &mask) && writes == before &&
+           !(mask & BIT(DAYBREAK)));
+    fail_open = false;
+    assert(archive_record(DAYBREAK, &mask) && (mask & BIT(DAYBREAK)));
+    assert(archive_load(&mask) == ARCHIVE_READY &&
+           mask == (BIT(REMEMBRANCE) | BIT(DAYBREAK)));
+
+    /* Sequence wrap with Daybreak in play: serial 255 -> 0 picks the
+       newer copy. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 255, BIT(DAYBREAK));
+    mask = BIT(DAYBREAK);
+    assert(archive_record(CHORUS, &mask));
+    assert(vars[3].exists && vars[3].data[3] == 0);
+    assert(archive_load(&mask) == ARCHIVE_READY &&
+           mask == (BIT(DAYBREAK) | BIT(CHORUS)));
+
+    /* Ambiguous ordering still fails closed with the union of both
+       masks, Daybreak bit included, and refuses to write. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 4, BIT(DAYBREAK));
+    put_record(3, 4, BIT(CHORUS));
+    before = writes;
+    mask = 0;
+    assert(archive_load(&mask) == ARCHIVE_IO_ERROR &&
+           mask == (BIT(DAYBREAK) | BIT(CHORUS)));
+    mask = 0x5a;
+    assert(!archive_record(SILENCE, &mask) && writes == before && mask == 0x5a);
+
+    /* Backup recovery keeps the Daybreak bit: one damaged copy leaves
+       the other record as the truth. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(DAYBREAK));
+    put_record(3, 1, BIT(DAYBREAK));
+    assert(archive_load(&mask) == ARCHIVE_READY && mask == BIT(DAYBREAK));
+    vars[3].data[4] ^= 1;
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(DAYBREAK));
+
+    /* The archive and the checkpoint never share state: a charm-era
+       save round-trip leaves the mask byte-for-byte alone. */
+    memset(vars, 0, sizeof vars);
+    mask = BIT(DAYBREAK);
+    new_game();
+    game.p.progress |= MEMORY_FLAGS; /* Tideglass needs its three Echoes */
+    game.p.charm = TIDEGLASS;
+    assert(save_write(&game.p));
+    assert(mask == BIT(DAYBREAK));
+    assert(save_load(&loaded) == READY && loaded.charm == TIDEGLASS);
+    assert(mask == BIT(DAYBREAK));
+
+    memset(vars, 0, sizeof vars);
+    game_init();
+    puts("ok: six-bit archive, old masks, reserved bits, id bounds, failed Daybreak write, wrap, backup, checkpoint independence");
 }

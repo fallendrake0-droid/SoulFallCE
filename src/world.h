@@ -66,6 +66,10 @@ void switch_charm(void);
 /* Pure unlock test shared by the pause menu, the save validator and the
    charm cycle: no globals, no rendering, no mutation of the Player. */
 bool charm_unlocked(const Player *player, uint8_t charm);
+/* Phase 11: the five preconditions of the secret sixth ending, checked
+   together. Pure predicate over the Player — it never writes, and a
+   NULL player simply means no. */
+bool daybreak_ready(const Player *player);
 bool can_stand(uint8_t room, int x, int y);
 bool locked(uint8_t dir);
 

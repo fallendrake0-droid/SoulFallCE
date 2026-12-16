@@ -269,17 +269,18 @@ static void gallery_view(void) {
     assert(box_count(SUN, 90, 15, 230, 32) > 40);          /* ENDINGS heading */
     assert(box_count(DENIM, 36, 44, 284, 45) == 248);      /* panel border */
     assert(box_count(FOAM, 8, 224, 312, 232) > 40);        /* gallery footer */
-    /* Phase 8: five rows at y62 + 19*i; row labels sit at y+6. */
+    /* Phase 11: six rows at y62 + 19*i; row labels sit at y+6. */
     assert(box_count(HAZE, 82, 87, 250, 95) > 20);         /* ECHO locked */
     assert(box_count(IVORY, 82, 106, 250, 114) > 20);      /* SILENCE unlocked */
     press(DOWN); /* first cursor change completes the page swap */
     assert(game.scene == GALLERY && game.row == 1);
     assert(box_count(SUN, 61, 81, 259, 99) > 2000);        /* selected row 2 */
 
-    /* A locked row explains itself instead of opening. */
+    /* A locked row explains itself instead of opening; the notice
+       band moved below the sixth row (y178, text y179) in Phase 11. */
     press(OK);
     assert(game.scene == GALLERY && game.notice);
-    assert(box_count(PEACH, 60, 161, 260, 169) > 30);      /* notice line */
+    assert(box_count(PEACH, 60, 179, 260, 187) > 30);      /* notice line */
 
     /* The archived view: neutral art only, even with a delivered
        letter, and the archive note extends past the live statistics. */
@@ -905,7 +906,7 @@ static void echo_others(void) {
 }
 
 /* The fifth ending decision through the real TALK interaction, the
-   failed-store retry, and the five-row gallery (navigation, wrap,
+   failed-store retry, and the six-row gallery (navigation, wrap,
    locks, and REMEMBRANCE live vs archived). */
 static void echo_endings(void) {
     start();
@@ -960,9 +961,13 @@ static void echo_endings(void) {
     assert(box_count(INK, 82, 144, 250, 152) > 20);       /* REMEMBRANCE */
     assert(box_count(HAZE, 82, 87, 250, 95) > 20);        /* ECHO locked */
     assert(box_count(HAZE, 82, 125, 250, 133) > 20);      /* WATCH locked */
-    press(DOWN); /* wrap 4 -> 0 */
-    assert(game.scene == GALLERY && game.row == 0);
-    press(UP);   /* 0 -> 4 */
+    press(DOWN); /* 4 -> 5, the sixth row added in Phase 11 */
+    assert(game.scene == GALLERY && game.row == 5);
+    press(DOWN); /* wrap 5 -> 0 */
+    assert(game.row == 0);
+    press(UP);   /* wrap 0 -> 5 */
+    assert(game.row == 5);
+    press(UP);   /* 5 -> 4 */
     assert(game.row == 4);
     assert(box_count(SUN, 61, 138, 259, 156) > 2000);     /* selected */
     press(OK);
@@ -989,7 +994,7 @@ static void echo_endings(void) {
     assert(game.row == 4);
     press(OK);
     assert(game.scene == GALLERY && game.notice);
-    assert(box_count(PEACH, 60, 161, 260, 169) > 30);
+    assert(box_count(PEACH, 60, 179, 260, 187) > 30);
     compare();
 }
 
@@ -998,7 +1003,7 @@ static void echoes_view(void) {
     echo_journal();
     echo_others();
     echo_endings();
-    puts("ok: fragment appearances, live journal echoes, live and archived REMEMBRANCE, five rows");
+    puts("ok: fragment appearances, live journal echoes, live and archived REMEMBRANCE, six rows");
 }
 
 /* Phase 9: the three Tide labels inside the existing Options panel,
@@ -1161,6 +1166,160 @@ static void charm_view(void) {
     puts("ok: Tideglass pause label, three help states, journal name in gold, no escape, no idle draws");
 }
 
+/* Phase 11: the sixth ending through the real renderer. The title's
+   Endings n/6 label (and n/a), six gallery rows with Daybreak last,
+   wrap at both ends, locked styling that refuses to open, the same
+   neutral art live and archived, and every incremental step matching
+   a cold repaint. */
+static void daybreak_view(void) {
+    unsigned w, dx, dw, d6, d4;
+    int aw, vw;
+
+    start();
+    press(0); /* boot -> title */
+    /* The archive stub always reports empty: seed the fields the
+       renderer actually reads, as the game does after archive_load. */
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = ARCHIVE_VALID_MASK;
+    game.redraw = FULL;
+    paint();
+
+    /* The Endings label counts the six valid bits. */
+    w = gfx_GetStringWidth("Endings6/6");
+    assert(box_count(IVORY, 199, 195, 199 + (int)w, 203) > 30);
+    dx = 199 + gfx_GetStringWidth("Endings");
+    dw = gfx_GetStringWidth("6");
+    d6 = box_count(IVORY, dx, 195, dx + dw, 203);
+    assert(d6 > 0);
+
+    /* A 10.2 record counts four of six; a damaged archive reads n/a
+       with no count digit at all. */
+    game.archive_mask = 0x0f;
+    game.redraw = FULL;
+    paint();
+    d4 = box_count(IVORY, dx, 195, dx + dw, 203);
+    assert(d4 > 0 && d4 != d6);
+    game.archive_status = ARCHIVE_DAMAGED;
+    game.redraw = FULL;
+    paint();
+    /* The count slot holds a space in "n/a": no digit is there. */
+    assert(box_count(IVORY, dx, 195, dx + gfx_GetStringWidth(" "), 203) == 0);
+    assert(box_count(IVORY, 199, 195,
+                     199 + gfx_GetStringWidth("Endings n/a"), 203) > 30);
+
+    /* Back to all six unlocked, then into the gallery. */
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = ARCHIVE_VALID_MASK;
+    game.redraw = FULL;
+    paint();
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == GALLERY_ROW);
+    press(OK);
+    assert(game.scene == GALLERY && game.row == 0);
+    assert(box_count(SUN, 90, 15, 230, 32) > 40);        /* ENDINGS heading */
+    assert(box_count(DENIM, 36, 44, 284, 45) == 248);    /* panel border */
+    assert(box_count(FOAM, 8, 224, 312, 232) > 40);      /* gallery footer */
+
+    /* Six rows: the five original labels and Daybreak last, the first
+       selected and every other one unlocked. */
+    assert(box_count(SUN, 61, 62, 259, 80) > 2000);      /* row 1 selected */
+    assert(box_count(INK, 82, 68, 250, 76) > 20);        /* CHORUS */
+    assert(box_count(IVORY, 82, 87, 250, 95) > 20);      /* ECHO */
+    assert(box_count(IVORY, 82, 106, 250, 114) > 20);    /* SILENCE */
+    assert(box_count(IVORY, 82, 125, 250, 133) > 20);    /* NIGHT WATCH */
+    assert(box_count(IVORY, 82, 144, 250, 152) > 20);    /* REMEMBRANCE */
+    assert(box_count(IVORY, 82, 163, 250, 171) > 20);    /* DAYBREAK row 6 */
+
+    /* The cursor walks onto row 6 and lights it, and wraps at both
+       ends of the six-row list. */
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == 5);
+    assert(box_count(SUN, 61, 157, 259, 175) > 2000);    /* selected bar */
+    assert(box_count(INK, 82, 163, 250, 171) > 20);      /* its label */
+    press(DOWN);
+    assert(game.row == 0); /* wrap 5 -> 0 */
+    press(UP);
+    assert(game.row == 5); /* wrap 0 -> 5 */
+
+    /* Even with a delivered letter in the live Player, the archived
+       view opens strictly neutral on row 6. */
+    game.p.letter = DELIVERED;
+    game.p.spared = ALL_KEEPERS;
+    press(OK);
+    assert(game.scene == ENDING && game.ending == DAYBREAK &&
+           game.end_origin == END_GALLERY && game.gallery_row == 5);
+    paint();
+    assert(box_count(GOLD, 247, 98, 271, 120) > 100);    /* the dawn sun */
+    assert(box_count(SURF, 180, 142, 294, 144) > 60);    /* the water */
+    assert(box_count(SUN, 180, 151, 300, 161) > 10);     /* the caption */
+    aw = (int)gfx_GetStringWidth("From the archive");
+    assert(box_count(LILAC, 184 + aw - 22, 171, 184 + aw, 179) > 3);
+    assert(box_count(PEACH, 48, 193, 272, 202) == 0);    /* no live band */
+    press(BACK);
+    assert(game.scene == GALLERY && game.row == 5);
+
+    /* The live view keeps the very same art and swaps only the
+       caption: the live voices count, never the archive note. */
+    game.scene = ENDING;
+    game.row = 0;
+    game.ending = DAYBREAK;
+    game.end_origin = END_LIVE;
+    game.end_stored = true;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(GOLD, 247, 98, 271, 120) > 100);
+    assert(box_count(SURF, 180, 142, 294, 144) > 60);
+    assert(box_count(SUN, 180, 151, 300, 161) > 10);
+    vw = (int)gfx_GetStringWidth("Voices: 5");
+    assert(box_count(LILAC, 184, 171, 184 + vw, 179) > 3);
+    assert(box_count(LILAC, 184 + aw - 22, 171, 184 + aw, 179) == 0);
+    assert(box_count(PEACH, 48, 193, 272, 202) == 0);
+    press(BACK); /* live and stored -> title */
+    assert(game.scene == TITLE);
+
+    /* A locked row 6 reads as dim and refuses to open. */
+    game.row = GALLERY_ROW;
+    game.archive_mask = (uint8_t)(ARCHIVE_VALID_MASK & ~BIT(DAYBREAK));
+    game.redraw = FULL;
+    paint();
+    press(OK);
+    assert(game.scene == GALLERY && game.row == 0);
+    assert(box_count(HAZE, 82, 163, 250, 171) > 20);     /* locked label */
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == 5);
+    press(OK);
+    assert(game.scene == GALLERY && game.notice &&
+           !strcmp(game.notice, "Not yet discovered"));
+    assert(box_count(PEACH, 60, 179, 260, 187) > 30);    /* notice band */
+
+    /* An archive error announces itself on entry and clears the same
+       way: back to the title, repair, re-enter. */
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    game.archive_status = ARCHIVE_DAMAGED;
+    game.redraw = FULL;
+    paint();
+    press(OK);
+    assert(game.scene == GALLERY && game.notice &&
+           !strcmp(game.notice, "Archive damaged"));
+    assert(box_count(PEACH, 60, 179, 260, 187) > 30);
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = ARCHIVE_VALID_MASK;
+    game.redraw = FULL;
+    paint();
+    press(OK);
+    assert(game.scene == GALLERY && !game.notice);
+    assert(box_count(PEACH, 60, 179, 260, 187) == 0);
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+
+    compare();
+    game_init();
+    puts("ok: Endings n/6 and n/a, six rows, row 6 select and wrap, locked Daybreak, same art live and archived, incremental frames");
+}
+
 int main(void) {
     assets();
     counter();
@@ -1171,6 +1330,7 @@ int main(void) {
     echoes_view();
     tide_options_view();
     charm_view();
+    daybreak_view();
     walking();
     faces();
     dialogue();

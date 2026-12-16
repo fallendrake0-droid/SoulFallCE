@@ -102,7 +102,9 @@ uint8_t archive_load(uint8_t *ending_mask) {
 }
 
 bool archive_record(uint8_t ending, uint8_t *ending_mask) {
-    if (ending > REMEMBRANCE) return false; /* CHORUS..REMEMBRANCE only. */
+    /* ENDING_COUNT is the first invalid id: DAYBREAK (5) records
+       normally, 6..7 never reach storage. */
+    if (ending >= ENDING_COUNT) return false;
     Slot previous, next;
     uint8_t index;
     bool unsafe = false;

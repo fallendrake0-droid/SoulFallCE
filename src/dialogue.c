@@ -190,10 +190,12 @@ void talk_step(uint8_t press) {
         if (!game.row) game.p.letter = CARRIED;
         say("Pip", MOTH, game.row ? "I'll keep it above the foam." : "Careful of the ink.\nIt's blackberry.");
     } else if (choice == FINAL) {
-        /* Stay always watches. Ringing prefers the hidden fifth ending
-           only when all three memories were found and every keeper was
-           spared; otherwise the original four outcomes are unchanged. */
+        /* Stay always watches; ringing prefers Daybreak when every one
+           of its five preconditions holds, then the fifth ending when
+           all three memories were found and every keeper was spared;
+           otherwise the original four outcomes are unchanged. */
         if (game.row) game.ending = WATCH;
+        else if (daybreak_ready(&game.p)) game.ending = DAYBREAK;
         else if ((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
                  game.p.spared == ALL_KEEPERS) game.ending = REMEMBRANCE;
         else if (game.p.spared == ALL_KEEPERS) game.ending = CHORUS;

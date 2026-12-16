@@ -42,13 +42,13 @@ void game_init(void) {
 /* Navigation, dispatch and resume must agree on the last valid cursor.
    Scenes without a menu always use row zero. The field pause menu has
    six entries since the map arrived (Resume, Map, Items, charm, Save,
-   Go to title); the gallery has five ending rows since Phase 8. */
+   Go to title); the gallery has six ending rows since Phase 11. */
 static uint8_t last_row(uint8_t scene) {
     static const uint8_t last[EXIT + 1] = {
         [TITLE] = TITLE_ROWS - 1, [OPTIONS] = 2, [TALK] = 1, [PAUSED] = 5,
         [PACK] = ITEMS - 1, [LEAVE] = 1, [COMMAND] = COMMAND_ROWS - 1,
         [ACT] = 1, [ITEM] = ITEMS - 1, [MERCY] = 1, [FALLEN] = 1,
-        [GALLERY] = REMEMBRANCE
+        [GALLERY] = DAYBREAK
     };
     if (scene == PAUSED && game.resume != FIELD) return game.resume == TEST ? 0 : 1;
     if (scene == TALK && (!game.talk.choice || game.talk.shown != game.talk.length)) return 0;
@@ -136,8 +136,8 @@ static bool valid_scene(uint8_t scene, uint8_t row) {
     }
     if (scene >= COMMAND && scene <= FALLEN) return battle_ready(scene);
     if (scene == ENDING)
-        return game.ending <= REMEMBRANCE && game.end_origin <= END_GALLERY &&
-               (game.end_origin != END_GALLERY || game.gallery_row <= REMEMBRANCE);
+        return game.ending < ENDING_COUNT && game.end_origin <= END_GALLERY &&
+               (game.end_origin != END_GALLERY || game.gallery_row < ENDING_COUNT);
     return true;
 }
 
@@ -196,7 +196,7 @@ void gallery_step(uint8_t press) {
             game.notice = "Not yet discovered";
             game.redraw = MOTION;
         } else {
-            game.ending = game.row; /* CHORUS..WATCH by row */
+            game.ending = game.row; /* CHORUS..DAYBREAK by row */
             game.end_origin = END_GALLERY;
             game.gallery_row = game.row;
             game.notice = NULL;
@@ -297,7 +297,7 @@ bool game_step(const Input *input) {
             if (game.end_origin == END_GALLERY) {
                 /* An archived ending returns to its gallery row. */
                 screen(GALLERY);
-                game.row = game.gallery_row <= REMEMBRANCE ? game.gallery_row : 0;
+                game.row = game.gallery_row < ENDING_COUNT ? game.gallery_row : 0;
             } else if (press & BACK && !game.end_stored) {
                 /* DEL retries the failed write in place; 2nd and CLEAR
                    leave without claiming the ending was archived. */

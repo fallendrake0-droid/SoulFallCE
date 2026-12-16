@@ -270,8 +270,8 @@ void draw_title(Menu *old) {
         rect(171, 89, 134, 2, NIGHT);
     }
     /* The Endings label is built from fixed pieces: the count comes
-       from the verified archive mask across all five ending bits, and
-       an unusable archive reads n/a rather than a misleading 0/5. */
+       from the verified archive mask across all six ending bits, and
+       an unusable archive reads n/a rather than a misleading 0/6. */
     static char endings[12];
     for (uint8_t i = 0; i < TITLE_ROWS; ++i) {
         const char *label = i < GALLERY_ROW ? entries[i] : "";
@@ -280,7 +280,7 @@ void draw_title(Menu *old) {
             if (game.archive_status <= ARCHIVE_RECOVERED) {
                 endings[7] = (char)('0' + count_bits(game.archive_mask & ARCHIVE_VALID_MASK));
                 endings[8] = '/';
-                endings[9] = '5';
+                endings[9] = '6';
                 endings[10] = 0;
             } else memcpy(endings + 7, " n/a", 5);
             label = endings;
@@ -326,16 +326,16 @@ void draw_credits(void) {
     footer("2nd or DEL: back");
 }
 
-/* The Endings gallery: five archive rows, strictly read-only. Locked
-   rows stay navigable but read as dim; the notice line (always cleared
-   first, like the ending failure band) explains a locked row or a
-   broken archive. Phase 8 tightens the row pitch to 19 so the fifth
-   row ends at y158, clear of the notice band at y160. */
+/* The Endings gallery: six archive rows (Phase 11), strictly read-only.
+   Locked rows stay navigable but read as dim; the notice line (always
+   cleared first, like the ending failure band) explains a locked row or
+   a broken archive. The row pitch is 19 so the sixth row ends at y176,
+   clear of the notice band at y178. */
 void draw_gallery(void) {
     static const char *const names[] = {
-        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE"
+        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE", "DAYBREAK"
     };
-    _Static_assert(sizeof names / sizeof names[0] == REMEMBRANCE + 1,
+    _Static_assert(sizeof names / sizeof names[0] == ENDING_COUNT,
                    "One label per ending");
     /* The backdrop and frame only on a cold paint: like the pause and
        options menus, warm frames repaint rows and text over the page
@@ -347,37 +347,41 @@ void draw_gallery(void) {
         frame(36, 47, 248, 2, SUN);
         frame(36, 196, 248, 2, SUN);
     }
-    for (uint8_t i = 0; i <= REMEMBRANCE; ++i)
+    for (uint8_t i = 0; i < ENDING_COUNT; ++i)
         option(60, 62 + 19 * i, 200, names[i], i);
     footer("DEL: title    2nd: view");
-    rect(60, 160, 200, 9, NIGHT);
-    if (game.notice) center(160, 161, PEACH, game.notice);
+    /* The locked-row note clears below the sixth row (y178, text
+       y179): clear of the row bar at y174 and of the frame at y196. */
+    rect(60, 178, 200, 9, NIGHT);
+    if (game.notice) center(160, 179, PEACH, game.notice);
 }
 
 void draw_ending(void) {
     static const char *const names[] = {
-        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE"
+        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE", "DAYBREAK"
     };
     static const char *const first[] = {
         "Five voices carry your note to sea.",
         "The bell rings with a cracked voice.",
         "The tide parts. The sun rises.",
         "You hang your lamp in the tower.",
-        "The three memories ring with the bell."
+        "The three memories ring with the bell.",
+        "Every keeper's voice joins the morning."
     };
     static const char *const last[] = {
         "The stars stay up to see the sunrise.",
         "Some names come back. Some do not.",
         "Not one voice answers the morning.",
         "One by one, the boats come home.",
-        "Five spared voices answer the dawn."
+        "Five spared voices answer the dawn.",
+        "The tide bell opens the day."
     };
-    _Static_assert(sizeof names / sizeof names[0] == REMEMBRANCE + 1 &&
-                   sizeof first / sizeof first[0] == REMEMBRANCE + 1 &&
-                   sizeof last / sizeof last[0] == REMEMBRANCE + 1,
+    _Static_assert(sizeof names / sizeof names[0] == ENDING_COUNT &&
+                   sizeof first / sizeof first[0] == ENDING_COUNT &&
+                   sizeof last / sizeof last[0] == ENDING_COUNT,
                    "One text set per ending");
     /* Never let an invalid ending id index these tables. */
-    if (game.ending > REMEMBRANCE) return;
+    if (game.ending >= ENDING_COUNT) return;
     beacon();
     heading(10, names[game.ending]);
     center(160, 37, IVORY, first[game.ending]);
@@ -386,11 +390,20 @@ void draw_ending(void) {
     frame(169, 92, 137, 97, GOLD);
     /* Archived: the neutral original art only, never the live letter
        state. A live ending keeps the lamp art and its statistics. The
-       fifth ending is the Tide Bell with its three echoes: the same
-       neutral composition either way, with only the caption line
-       differing between the live run and the archive. */
+       fifth ending is the Tide Bell with its three echoes, and the
+       sixth is the shore at sunrise: both keep the same neutral
+       composition either way, with only the caption line differing
+       between the live run and the archive. */
     bool archived = game.end_origin == END_GALLERY;
-    if (game.ending == REMEMBRANCE) {
+    if (game.ending == DAYBREAK) {
+        sprite(HOME, 196, 104, 2);
+        rect(252, 98, 14, 22, GOLD);   /* the sun, just risen: */
+        rect(247, 103, 24, 12, GOLD);  /* a plus of two bars */
+        rect(180, 142, 114, 2, SURF);  /* first light on the water */
+        star(188, 96, SUN);
+        star(288, 118, SUN);           /* the last two stars */
+        center(237, 153, SUN, "The morning opens.");
+    } else if (game.ending == REMEMBRANCE) {
         sprite(LIGHT, 222, 110, 2);
         star(200, 116, GOLD);
         star(256, 116, GOLD);

@@ -104,15 +104,20 @@ The Tide Bell's final choice decides the ending with this exact
 priority (in `talk_step`, `FINAL` case):
 
 1. **Stay** → `WATCH`, always (unchanged).
-2. Else, if `(progress & MEMORY_FLAGS) == MEMORY_FLAGS` **and**
+2. Else, if all five preconditions of the secret sixth ending hold
+   (11.2, see [DAYBREAK.md](DAYBREAK.md)) → **`DAYBREAK`** (id 5).
+3. Else, if `(progress & MEMORY_FLAGS) == MEMORY_FLAGS` **and**
    `spared == ALL_KEEPERS` → **`REMEMBRANCE`** (id 4).
-3. Else if `spared == ALL_KEEPERS` → `CHORUS`.
-4. Else if `!spared` → `SILENCE`.
-5. Else → `ECHO`.
+4. Else if `spared == ALL_KEEPERS` → `CHORUS`.
+5. Else if `!spared` → `SILENCE`.
+6. Else → `ECHO`.
 
 So the original four remain fully obtainable: a peaceful run that
 never touches a fragment still ends in CHORUS, and every other
-original condition is untouched. REMEMBRANCE's screen is original
+original condition is untouched. REMEMBRANCE also stays reachable
+after 11.2: missing any single DAYBREAK precondition (one cache, the
+letter, one chime, one echo or one unspared keeper) falls through to
+step 3. REMEMBRANCE's screen is original
 writing (no borrowed lyrics) with a distinct composition — the Tide
 Bell lit between three echo stars and the caption *Three echoes* — in
 the existing night-sky style. The live view shows the run's voice
@@ -129,12 +134,15 @@ sequence, recovery and fail-closed rules — all unchanged) grows only
 its valid mask:
 
 - `ARCHIVE_VALID_MASK` **`0x0f` → `0x1f`**: bit 0 CHORUS, 1 ECHO,
-  2 SILENCE, 3 WATCH, **4 REMEMBRANCE**; bits 5–7 stay invalid.
-- Old four-ending records (mask ≤ `0x0f`) load without migration.
-- `archive_record()` accepts ids 0–4 and rejects id ≥ 5 **without
-  writing anything**; a failed REMEMBRANCE write sets no bit, so the
-  ending screen can offer `DEL` to retry without ever falsely claiming
-  success.
+  2 SILENCE, 3 WATCH, **4 REMEMBRANCE**; bits 5–7 were invalid until
+  11.2 grew the mask again to `0x3f` for `DAYBREAK` = bit 5 (see
+  [DAYBREAK.md](DAYBREAK.md) and [ARCHIVE.md](ARCHIVE.md)).
+- Old four-ending records (mask ≤ `0x0f`) load without migration, as
+  do five-ending records from 8.2–10.2 (mask `0x1f`).
+- `archive_record()` accepted ids 0–4 and rejected id ≥ 5 **without
+  writing anything** (since 11.2: ids 0–5, reject ≥ 6); a failed
+  REMEMBRANCE or DAYBREAK write sets no bit, so the ending screen can
+  offer `DEL` to retry without ever falsely claiming success.
 - No new AppVar, no record-size change (still 7 bytes).
 
 ## Navigation in a normal playthrough
@@ -153,8 +161,9 @@ its valid mask:
 
 Nothing blocks progress in either direction: the tiles are walkable
 around, the texts are short, and the endings gallery shows
-`Endings n/5` (or `n/a` when the archive is unusable) with a fifth
-row, **REMEMBRANCE**, that opens only once its bit is archived.
+`Endings n/6` (or `n/a` when the archive is unusable) since 11.2,
+with **REMEMBRANCE** as its fifth row and **DAYBREAK** as its sixth,
+each opening only once its bit is archived.
 
 ## Tests and verification limits
 

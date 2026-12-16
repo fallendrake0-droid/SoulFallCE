@@ -104,6 +104,20 @@ bool charm_unlocked(const Player *player, uint8_t charm) {
     return (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS;
 }
 
+/* The secret sixth ending (Phase 11). All five, and nothing else:
+   every keeper spared, every memory and every cache recorded, the
+   letter delivered, the chime at three. Difficulty, charms, HP and
+   inventory are deliberately absent, so DAYBREAK is reachable from
+   any playthrough that did the work. NULL means no player, so no. */
+bool daybreak_ready(const Player *player) {
+    return player != NULL &&
+           player->spared == ALL_KEEPERS &&
+           (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
+           (player->progress & CACHE_ROOMS) == CACHE_ROOMS &&
+           player->letter == DELIVERED &&
+           player->tune == 3;
+}
+
 /* NONE -> SHELL -> LENS -> TIDEGLASS -> NONE, skipping anything the
    player has not unlocked. At most CHARM_COUNT - 1 probes, so one call
    performs one selection and always terminates, even from a corrupt
