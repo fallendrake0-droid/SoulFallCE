@@ -42,6 +42,12 @@ For an enemy with base power 3 that gives exactly:
 Guard windows stay 30 / 45 / 20 ticks for Standard / Gentle /
 Tempest, projectile velocities are byte-identical with and without
 Tideglass, and no settings bit or `Game` field was added for charms.
+Phase 13 gives Tideglass one more role: it is the only charm that can
+play the **Glass Song** in Glass Shoal (`charm == TIDEGLASS` is one of
+`resonance_ready()`'s four prerequisites), where it trades its +2
+song for a permanent +2 maximum HP — the combat bonuses above are
+untouched, and switching away mid-song simply resets the sequence
+([RESONANCE.md](RESONANCE.md)).
 
 ## Unlocking
 
@@ -168,7 +174,9 @@ Together with the untouched Phase 8/9 groups this is **45 groups and
 the four Phase 11 Daybreak groups — **49 groups and 2,586 cold
 paints** ([DAYBREAK.md](DAYBREAK.md)); the 12.2 suite keeps every one
 of them and adds the six Phase 12 Glass Shoal groups — **55 groups and
-2,651 cold paints** ([SHOAL.md](SHOAL.md)).
+2,651 cold paints** ([SHOAL.md](SHOAL.md)); the 13.2 suite keeps every
+one of them and adds the six Glass Song groups — **61 groups and
+2,724 cold paints** ([RESONANCE.md](RESONANCE.md)).
 
 ## What has not been verified
 

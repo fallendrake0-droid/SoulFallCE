@@ -12,10 +12,15 @@ enum Direction { WEST, EAST, NORTH, SOUTH };
    optional sixth entry appended before KEEPERS. KEEPERS itself stays
    the "no keeper" sentinel used by keeper-less rooms. */
 enum Keeper { CLACK, BRIAR, NIB, GALE, VESPER, MORROW, KEEPERS };
+/* Phase 13: the three Glass Song stations sit between BELL and the
+   doorways, so `tile >= EXIT_W` keeps meaning exactly "doorway" and no
+   station can ever be read as an exit id. Doorway ids shift together;
+   nothing persists them. */
 enum Tile {
     EMPTY, ROCK, TREES, CRYSTALS, WATER, HOUSE, COLUMN,
     BOARD, PIP, FEN, SPRING, CACHE, RAIN, BUDDING, FLOWER,
     MEMORY, KEEPER, BELL,
+    POOL_KEEL, POOL_LANTERN, SHORE_DAWN,
     EXIT_W, EXIT_E, EXIT_N, EXIT_S
 };
 /* Numeric values are checkpoint data: 0-2 keep their 1.0 meaning and
@@ -36,13 +41,19 @@ enum Item { BUN, TEA, ITEMS };
 #define CACHE_ROOMS (BIT(BEACH) | BIT(LOCKS) | BIT(GROTTO) | BIT(STAIR))
 /* The three memory fragments (Phase 8) share the old caches byte at
    offset 8. Cache bits keep their 1.0 positions; the three free bits
-   become the echoes, and bit 7 stays reserved and invalid. */
+   become the echoes, and bit 7 (Phase 13) records the Glass Song. */
 #define MEMORY_KEEL BIT(2)
 #define MEMORY_LANTERN BIT(3)
 #define MEMORY_DAWN BIT(6)
 #define MEMORY_FLAGS (MEMORY_KEEL | MEMORY_LANTERN | MEMORY_DAWN)
+/* Phase 13: the previously reserved bit 7 of the progress byte records
+   the completed Glass Song resonance. It is the same byte at offset 8 —
+   not a new field, not a new AppVar. PROGRESS_FLAGS therefore covers
+   all eight bits (0xff); every existing bit keeps its 1.0/Phase 8
+   position and meaning. */
+#define SHOAL_RESONANCE BIT(7)
 /* Every progress bit the save validator may accept. */
-#define PROGRESS_FLAGS (CACHE_ROOMS | MEMORY_FLAGS)
+#define PROGRESS_FLAGS (CACHE_ROOMS | MEMORY_FLAGS | SHOAL_RESONANCE)
 
 typedef struct {
     uint8_t room, x, y, hp, stock[ITEMS];
@@ -85,6 +96,10 @@ bool charm_unlocked(const Player *player, uint8_t charm);
    together. Pure predicate over the Player — it never writes, and a
    NULL player simply means no. */
 bool daybreak_ready(const Player *player);
+/* Phase 13: the full Glass Song prerequisites — standing in the Shoal,
+   all three Echoes carried, Tideglass worn, resonance not yet sung.
+   Pure and NULL-safe: it reads only the Player and never writes. */
+bool resonance_ready(const Player *player);
 bool can_stand(uint8_t room, int x, int y);
 bool locked(uint8_t dir);
 

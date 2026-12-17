@@ -180,10 +180,17 @@ UndefinedBehaviorSanitizer) ran **34 groups** at Phase 8: all 30 from Phase 7 pl
   byte-identical map after the round trip, and cold-repaint equality
   for every frame through `compare()`.
 
-**Phase 12:** the suite now runs **55 groups** (2,651 cold paints);
+**Phase 12:** the suite ran **55 groups** (2,651 cold paints) at 12.2;
 every Phase 11 group above is preserved and `shoal_map_journal` adds
 the six-row right column with Morrow's row in all three states, the
 name/state non-overlap probe and the Echoes block still below.
+
+**Phase 13:** the suite now runs **61 groups** (2,724 cold paints);
+every Phase 12 group above is preserved and `resonance_view` adds the
+new **Shoal** line in the empty band at y147 — lilac label at x196,
+right-aligned gold **Quiet** / mint **Sung** word ending at x280 —
+with the `IVORY` band probe at y142–157 still reading zero and no
+existing row moved.
 
 GCC's static analyzer is also run at `-O1` and `-O2`, and the native
 release/debug builds must pass `tools/verify.py`.

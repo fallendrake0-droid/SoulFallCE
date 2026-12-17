@@ -44,6 +44,12 @@ typedef struct {
        format keeps its exact 12 bytes; they are never persisted and any
        load starts facing south with the animation idle. */
     uint8_t facing, walk;
+    /* Phase 13: the transient Glass Song sequence counter (0 = waiting
+       for Keel, 1 = Keel lit, 2 = Lantern lit). It lives outside
+       Player like facing/walk: never saved, reset by new_game, the
+       title, Continue and every room crossing, and safe to read on any
+       scene because every writer bounds it to 0..2. */
+    uint8_t shoal_step;
     Player p;
     Dialogue talk;
     uint8_t resume, resume_row, ending, save_state;

@@ -44,11 +44,16 @@ static void paint(void) {
     *state = game;
     if (count && game.scene == TALK) {
         /* A chest/chime changes behind the dialogue only on returning
-           to the field or rebuilding it after pause. HP changes at once. */
+           to the field or rebuilding it after pause. HP changes at
+           once only through the WELL face, which redraws its own
+           meter; the Glass Song sequence counter is transient world
+           state that must stay at the value the kept room shows. */
         const Game *last = &shots[count - 1].state;
         if (last->scene == FIELD || last->scene == TALK) {
             state->p.progress = last->p.progress;
             state->p.tune = last->p.tune;
+            state->shoal_step = last->shoal_step;
+            if (game.talk.face != WELL) state->p.hp = last->p.hp;
         }
     }
     swaps = copied = filled = 0;
@@ -1509,6 +1514,186 @@ static void shoal_view(void) {
     puts("ok: shoal theme, water, board, warden portrait, HUD dot, doors both ways, battle header");
 }
 
+/* Phase 13: the Glass Song's visuals - dormant, lit and sung
+   stations derived from shoal_step and bit 7 alone, the clue sign and
+   the requirement dialogs, the HP meter's new maximum and the journal
+   line, all through the real renderer. */
+static void resonance_view(void) {
+    start();
+    press(0);
+    new_game();
+    game.settings = INSTANT;
+    game.p.cleared = BIT(VESPER);
+    game.p.progress = MEMORY_FLAGS;
+    game.p.charm = TIDEGLASS;
+    game.p.room = SHOAL;
+    game.p.x = 88; /* the driftwood sign's neighbour, tile (5,3) */
+    game.p.y = 56;
+    game.p.hp = 1;
+    /* face_stamp() would turn north from here; pre-set it so the
+       dialogue frames keep the hero the field already drew. */
+    game.facing = NORTH;
+    game.redraw = FULL;
+    paint();
+
+    /* The clue sign carries the whole order across its two pages. */
+    press(OK);
+    assert(game.scene == TALK);
+    assert(strstr(game.talk.page, "Keel first. Then Lantern."));
+    while (game.scene == TALK) {
+        while (game.talk.shown < game.talk.length) press(0);
+        press(OK);
+    }
+    assert(game.scene == FIELD);
+    assert(strstr(game.talk.page, "and let every Echo answer."));
+
+    /* Dormant stations: frames, fills, glint and sun, no light yet. */
+    game.p.x = 56;
+    game.p.y = 72;
+    game.redraw = FULL;
+    paint();
+    assert(game.shoal_step == 0);
+    assert(box_count(NIGHT, 80, 88, 96, 104) > 30);    /* Keel frame */
+    assert(box_count(SEA, 82, 91, 94, 101) > 60);      /* Keel fill */
+    assert(box_count(MINT, 80, 88, 96, 104) == 0);
+    assert(box_count(NIGHT, 144, 120, 160, 136) > 30); /* Lantern frame */
+    assert(box_count(SEA, 146, 123, 158, 133) > 60);   /* Lantern fill */
+    assert(box_count(MINT, 144, 120, 160, 136) == 0);
+    assert(box_count(LILAC, 240, 88, 256, 104) > 30);  /* Dawn frame */
+    assert(box_count(FOAM, 242, 90, 254, 102) > 60);   /* Dawn fill */
+    assert(box_count(GOLD, 244, 92, 252, 100) > 10);   /* Dawn sun */
+    assert(box_count(SEA, 240, 88, 256, 104) == 0);
+    assert(box_count(MINT, 240, 88, 256, 104) == 0);
+    /* The stations never overlap each other. */
+    assert(box_count(NIGHT, 144, 88, 160, 104) == 0);
+    assert(box_count(SEA, 96, 88, 144, 120) == 0);
+    assert(box_count(SEA, 240, 104, 256, 120) == 0);
+    /* The HP meter starts at one of twenty-two: a two-pixel peach
+       bar (area 12) inside the 60-pixel track. */
+    assert(box_count(PEACH, 205, 9, 264, 15) <= 18);
+
+    /* Without Tideglass the pool explains itself and stays dark. */
+    game.p.charm = NONE;
+    press(OK);
+    assert(game.scene == TALK);
+    assert(strstr(game.talk.page, "Wear Tideglass"));
+    while (game.scene == TALK) {
+        while (game.talk.shown < game.talk.length) press(0);
+        press(OK);
+    }
+    assert(game.scene == FIELD && game.shoal_step == 0);
+
+    /* Keel lights first: a sun star on the pool only. */
+    game.p.charm = TIDEGLASS;
+    press(OK);
+    assert(game.shoal_step == 1);
+    assert(strstr(game.talk.page, "Keel hums low"));
+    while (game.scene == TALK) {
+        while (game.talk.shown < game.talk.length) press(0);
+        press(OK);
+    }
+    /* Probed on the field frame: the dialogue box covers the pools. */
+    assert(box_count(SUN, 84, 93, 92, 101) > 0);
+    assert(box_count(MINT, 80, 88, 96, 104) == 0);
+    assert(box_count(MINT, 144, 120, 160, 136) == 0);
+
+    /* Lantern answers second. */
+    game.p.x = 120;
+    game.p.y = 72;
+    game.facing = SOUTH; /* face_stamp() turns south to the Lantern */
+    game.redraw = FULL;
+    paint();
+    assert(game.shoal_step == 1); /* the counter survives the repaint */
+    press(OK);
+    assert(game.shoal_step == 2);
+    assert(strstr(game.talk.page, "Lantern answers"));
+    while (game.scene == TALK) {
+        while (game.talk.shown < game.talk.length) press(0);
+        press(OK);
+    }
+    assert(box_count(SUN, 148, 125, 156, 133) > 0);
+    assert(box_count(MINT, 148, 125, 156, 133) == 0);
+
+    /* Without all three Echoes the glass stays quiet and the
+       sequence scatters - then the test restores the facts it set. */
+    game.p.progress &= (uint8_t)~MEMORY_DAWN;
+    press(OK);
+    assert(game.scene == TALK);
+    assert(strstr(game.talk.page, "Carry all three Echoes"));
+    while (game.scene == TALK) {
+        while (game.talk.shown < game.talk.length) press(0);
+        press(OK);
+    }
+    assert(game.scene == FIELD && game.shoal_step == 0);
+    game.p.progress |= MEMORY_DAWN;
+    game.shoal_step = 2; /* back to the state the song had reached */
+
+    /* The journal line reads Quiet while the song is partial. */
+    press(CLEAR);
+    assert(game.scene == PAUSED && !game.row);
+    press(DOWN);
+    press(OK);
+    assert(game.scene == ATLAS);
+    press(OK);
+    assert(game.scene == JOURNAL);
+    assert(box_count(LILAC, 196, 147, 230, 155) > 0);   /* Shoal label */
+    assert(box_count(GOLD, 250, 147, 281, 155) > 0);    /* Quiet */
+    assert(box_count(MINT, 250, 147, 281, 155) == 0);
+    assert(box_count(IVORY, 196, 142, 281, 157) == 0);  /* band stays clear */
+    press(CLEAR);
+    assert(game.scene == ATLAS);
+    press(CLEAR);
+    assert(game.scene == PAUSED);
+    press(BACK);
+    assert(game.scene == FIELD && game.shoal_step == 2);
+
+    /* Dawn completes the song: permanent gold everywhere, mint
+       stars, the sung line, and two new hit points on the meter. */
+    game.p.x = 216;
+    game.p.y = 72;
+    game.facing = NORTH; /* face_stamp() turns north to the Dawn shore */
+    game.redraw = FULL;
+    paint();
+    press(OK);
+    assert(game.p.progress & SHOAL_RESONANCE);
+    assert(game.shoal_step == 0);
+    assert(strstr(game.talk.page, "answer as one"));
+    while (game.scene == TALK) {
+        while (game.talk.shown < game.talk.length) press(0);
+        press(OK);
+    }
+    assert(game.scene == FIELD);
+    assert(box_count(GOLD, 80, 88, 96, 104) > 30);
+    assert(box_count(GOLD, 144, 120, 160, 136) > 30);
+    assert(box_count(GOLD, 240, 88, 256, 104) > 30);
+    assert(box_count(MINT, 84, 93, 92, 101) > 0);
+    assert(box_count(MINT, 148, 125, 156, 133) > 0);
+    assert(box_count(MINT, 244, 96, 252, 103) > 0);
+    assert(game.p.hp == 3 && max_hp(&game.p) == 24);
+    /* Three of twenty-four fill seven pixels: area 42. */
+    assert(box_count(PEACH, 205, 9, 264, 15) >= 30);
+
+    /* And the journal line reads Sung, still with no IVORY in the
+       band the keepers and Echoes never touch. */
+    press(CLEAR);
+    press(DOWN);
+    press(OK);
+    press(OK);
+    assert(game.scene == JOURNAL);
+    assert(box_count(LILAC, 196, 147, 230, 155) > 0);
+    assert(box_count(MINT, 250, 147, 281, 155) > 0);    /* Sung */
+    assert(box_count(GOLD, 250, 147, 281, 155) == 0);
+    assert(box_count(IVORY, 196, 142, 281, 157) == 0);
+    press(CLEAR);
+    press(CLEAR);
+    press(BACK);
+    assert(game.scene == FIELD);
+
+    compare();
+    game_init();
+    puts("ok: Glass Song stations dormant, lit and sung, clue and requirement dialogs, HP meter, journal line");
+}
+
 int main(void) {
     assets();
     counter();
@@ -1518,6 +1703,7 @@ int main(void) {
     journal_view();
     shoal_map_journal();
     shoal_view();
+    resonance_view();
     echoes_view();
     tide_options_view();
     charm_view();

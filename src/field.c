@@ -100,9 +100,38 @@ static void feature(const Stamp *s, uint8_t keeper) {
         0, STONE, FIR, GEM, 0, HOME, LAMP, SIGN, MOTH, MAIL, WELL, BOX,
         CHIME, CHIME, CHIME, 0, 0, CHIME
     };
-    uint8_t kind = s->kind, id = art[kind];
+    _Static_assert(sizeof art == BELL + 1,
+                   "The art table covers exactly EMPTY..BELL");
+    uint8_t kind = s->kind;
     int x = TILE_X(s) + 32, w = TILE_W(s);
     uint8_t y = TILE_Y(s) + 40, h = TILE_H(s);
+    /* Phase 13: the three Glass Song stations are drawn from
+       primitives and branch BEFORE the art table, which ends at BELL.
+       Their light state derives only from the transient sequence
+       counter and the permanent resonance bit — never from a second
+       copy of the drawing state. Dormant: outline, fill, one glint.
+       Partially lit: a sun star. Sung: gold outline and a mint star. */
+    if (kind >= POOL_KEEL && kind <= SHORE_DAWN) {
+        uint8_t lit;
+        if (game.p.progress & SHOAL_RESONANCE) lit = 2;
+        else if (kind == POOL_KEEL) lit = game.shoal_step >= 1 ? 1 : 0;
+        else if (kind == POOL_LANTERN) lit = game.shoal_step >= 2 ? 1 : 0;
+        else lit = 0; /* Dawn Shore brightens only when the song is sung */
+        if (kind == SHORE_DAWN) {
+            frame(x, y, w, h, lit == 2 ? GOLD : LILAC);
+            rect(x + 1, y + 1, w - 2, h - 2, FOAM);
+            rect(x + 5, y + 5, 6, 6, lit ? SUN : GOLD); /* sun on the shore */
+            if (lit == 2) star(x + 8, y + 12, MINT);
+        } else {
+            frame(x, y, w, h, lit == 2 ? GOLD : NIGHT);
+            rect(x + 1, y + 3, w - 2, 10, SEA);
+            rect(x + 1, y + h - 3, w - 2, 2, SURF);
+            rect(x + 2, y + 4, 5, 1, HAZE); /* one glass glint */
+            if (lit) star(x + 8, y + 9, lit == 2 ? MINT : SUN);
+        }
+        return;
+    }
+    uint8_t id = art[kind];
     if (kind == WATER) {
         frame(x, y, w, h, NIGHT);
         rect(x + 1, y + 1, w - 2, 2, NIGHT);
@@ -241,6 +270,10 @@ void sync_walk(bool changed) {
 
 bool stable_field(void) {
     /* A spring, chest, chime or memory can change the field behind its
-       text, so returning from that dialogue repaints the whole room. */
-    return prompt != MEMORY && (prompt < SPRING || prompt > FLOWER);
+       text, so returning from that dialogue repaints the whole room.
+       Phase 13: a Glass Song station changes its own light (and the
+       reward changes the HP meter) behind its text, so it repaints too;
+       doorways keep their old stable answer. */
+    return prompt != MEMORY && (prompt < SPRING || prompt > FLOWER) &&
+           (prompt < POOL_KEEL || prompt > SHORE_DAWN);
 }

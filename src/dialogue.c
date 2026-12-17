@@ -12,8 +12,11 @@ static const char *const boards[] = {
     "To wake a tree, ring in order:\nRain, then Bud, then Flower.\nLook for R, B and F.",
     "The lens in the north chest\nmakes a lamp burn hotter.\nChange charms in the pause menu.",
     "A sailor carved these words:\n'Gale still waits on this stair.\nNobody told her the war is over.'",
-    /* Index 6 is Bell Crown, which has no sign; Glass Shoal (7) does. */
-    [SHOAL] = "The pools hold what the tide\nforgot. Morrow keeps them.\nWest: Bell Crown, past the warden."
+    /* Index 6 is Bell Crown, which has no sign; Glass Shoal (7) does.
+       Phase 13: the sign now carries the Glass Song clue — the order,
+       the Tideglass and the three Echoes — across its two pages. */
+    [SHOAL] = "The pools hold what the tide\nforgot. Morrow keeps them.\nTwo pools and one pale shore.\f"
+              "Keel first. Then Lantern.\nDawn is last. Wear Tideglass\nand let every Echo answer."
 };
 
 void begin_text(const char *script) {
@@ -153,6 +156,50 @@ static void memory(void) {
                              "is still down here, waiting.");
 }
 
+/* Phase 13: one Glass Song station interaction. Prerequisites fail
+   closed with an explanation and keep the transient sequence at zero;
+   a wrong station scatters the note back to Keel without touching any
+   Player byte; only Keel -> Lantern -> Dawn, with all three Echoes
+   carried and Tideglass worn, completes the song — exactly once, for
+   a permanent +2 maximum HP restored immediately. Morrow's state is
+   never read, and the message never suggests it matters. */
+static void resonance(uint8_t tile) {
+    if (game.p.progress & SHOAL_RESONANCE) {
+        lamp("All three answer together.\nThe shore keeps the song.");
+        return;
+    }
+    if ((game.p.progress & MEMORY_FLAGS) != MEMORY_FLAGS) {
+        game.shoal_step = 0;
+        lamp("The glass stays quiet.\nCarry all three Echoes.");
+        return;
+    }
+    if (game.p.charm != TIDEGLASS) {
+        game.shoal_step = 0;
+        lamp("The glass needs a clear eye.\nWear Tideglass, then sing.");
+        return;
+    }
+    if (game.shoal_step > 2) game.shoal_step = 0; /* never index it */
+    uint8_t want = tile == POOL_KEEL ? 0 : tile == POOL_LANTERN ? 1 : 2;
+    if (want != game.shoal_step) {
+        game.shoal_step = 0;
+        lamp("The note scatters.\nBegin again at Keel Pool.");
+        return;
+    }
+    if (want < 2) {
+        ++game.shoal_step;
+        lamp(want ? "Lantern answers.\nDawn is last." : "Keel hums low.\nNow Lantern.");
+        return;
+    }
+    /* Dawn at step two: the song completes, once, forever. */
+    game.p.progress |= SHOAL_RESONANCE;
+    unsigned gained = (unsigned)game.p.hp + 2;
+    uint8_t cap = max_hp(&game.p); /* now includes the +2 */
+    game.p.hp = gained > cap ? cap : (uint8_t)gained;
+    game.shoal_step = 0;
+    say("Glass Song", CHIME,
+        "Keel, Lantern, Dawn -\nthe three answer as one.\nYour light burns brighter.");
+}
+
 void interact(uint8_t tile) {
     switch (tile) {
     case EMPTY: lamp("Walk near a spark, then press 2nd."); break;
@@ -166,6 +213,7 @@ void interact(uint8_t tile) {
         say("Warm spring", WELL, "A bubble bursts on your nose.\nYour HP is full.");
         break;
     case RAIN: case BUDDING: case FLOWER: chime(tile); break;
+    case POOL_KEEL: case POOL_LANTERN: case SHORE_DAWN: resonance(tile); break;
     case KEEPER: keeper(rooms[game.p.room].keeper); break;
     case BELL:
         if (!(game.p.cleared & BIT(VESPER))) lamp("Vesper holds the rope.");

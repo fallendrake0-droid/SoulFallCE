@@ -139,7 +139,24 @@ through one bounded table (invalid ids fall back to the neutral
 stone). Frames stay byte-identical cold and incremental across
 enter, leave, save-load state and re-enter.
 
-## Tests (55 groups, 2,651 cold paints)
+## The Glass Song (Phase 13)
+
+Version 13.2 adds one optional puzzle inside this room: three glass
+stations — **Keel Pool** at tile (3,3), **Lantern Pool** at (7,5) and
+**Dawn Shore** at (13,3) — sung in that order while **Tideglass** is
+worn and all three memory Echoes are carried. The sequence lives in
+the transient `Game.shoal_step` (never saved); wrong stations
+scatter back to Keel, missing prerequisites name themselves and change
+nothing, and leaving the room resets the song. Completing it sets the
+previously reserved progress **bit 7** (`SHOAL_RESONANCE`) once and
+restores **+2 maximum HP** through the existing keeper ladder —
+permanent, once-only, non-farmable and independent of Morrow. The sign
+carries the clue, the Field Journal gains one **Shoal: Quiet/Sung**
+line, and every ending, the five DAYBREAK conditions, the 18-byte
+record and the six-bit archive are untouched. Full details, including
+the one-way save compatibility, are in [RESONANCE.md](RESONANCE.md).
+
+## Tests (61 groups, 2,724 cold paints)
 
 All 49 Phase 11 groups are preserved; six groups were added:
 

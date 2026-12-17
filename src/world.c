@@ -7,6 +7,17 @@
 #define AT(k,x,y) PATCH(k,x,y,1,1)
 #define END {0,0,0}
 
+/* Phase 13 progress-bit contract: the four cache bits and the three
+   echo bits keep their exact 1.0/Phase 8 values, the Glass Song owns
+   exactly bit 7, the three features never overlap and the validator's
+   mask covers all eight bits. */
+_Static_assert(CACHE_ROOMS == 0x33, "Cache bits must keep their 1.0 positions");
+_Static_assert(MEMORY_FLAGS == 0x4c, "Echo bits must keep their Phase 8 positions");
+_Static_assert(SHOAL_RESONANCE == 0x80, "Resonance must be progress bit 7");
+_Static_assert(PROGRESS_FLAGS == 0xff, "All eight progress bits are valid");
+_Static_assert(!(CACHE_ROOMS & MEMORY_FLAGS) && !(CACHE_ROOMS & SHOAL_RESONANCE) &&
+               !(MEMORY_FLAGS & SHOAL_RESONANCE), "Progress features must not overlap");
+
 static const Stamp beach[] = {
     PATCH(WATER,0,0,2,3), PATCH(WATER,0,7,3,3), AT(ROCK,3,8),
     PATCH(ROCK,4,0,3,1), PATCH(TREES,12,0,3,2), AT(TREES,14,2),
@@ -64,7 +75,10 @@ static const Stamp shoal[] = {
     PATCH(ROCK,5,0,2,1), PATCH(WATER,0,6,3,4),
     PATCH(WATER,6,7,4,3), PATCH(WATER,13,6,3,4),
     AT(ROCK,2,4), AT(ROCK,12,6), AT(CRYSTALS,8,1),
-    AT(BOARD,5,2), AT(KEEPER,10,4), END
+    AT(BOARD,5,2), AT(KEEPER,10,4),
+    /* Phase 13: the three Glass Song stations, each on its own free
+       tile - reached from a neighbour, never treated as an exit. */
+    AT(POOL_KEEL,3,3), AT(POOL_LANTERN,7,5), AT(SHORE_DAWN,13,3), END
 };
 
 const Room rooms[ROOM_COUNT] = {
@@ -107,8 +121,12 @@ uint8_t count_bits(uint8_t bits) {
     return n;
 }
 
+/* The keeper ladder, plus the permanent Glass Song bonus: exactly two
+   more once resonance is sung (progress bit 7). One formula, used by
+   the HUD, healing, validation and the reward itself. */
 uint8_t max_hp(const Player *p) {
-    return 20 + 2 * count_bits(p->cleared);
+    return (uint8_t)(20 + 2 * count_bits(p->cleared) +
+                     ((p->progress & SHOAL_RESONANCE) ? 2 : 0));
 }
 
 void heal(uint8_t amount) {
@@ -147,6 +165,18 @@ bool daybreak_ready(const Player *player) {
            (player->progress & CACHE_ROOMS) == CACHE_ROOMS &&
            player->letter == DELIVERED &&
            player->tune == 3;
+}
+
+/* Phase 13: every Glass Song prerequisite in one pure predicate. The
+   puzzle lives only in the Shoal, needs all three Echoes carried and
+   Tideglass worn, and is over once resonance is recorded; Morrow's
+   state, difficulty, HP, caches, letter, chimes and endings are never
+   read. NULL means no player, so no. */
+bool resonance_ready(const Player *player) {
+    return player != NULL && player->room == SHOAL &&
+           (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
+           player->charm == TIDEGLASS &&
+           !(player->progress & SHOAL_RESONANCE);
 }
 
 /* NONE -> SHELL -> LENS -> TIDEGLASS -> NONE, skipping anything the
@@ -253,6 +283,11 @@ static bool cross(uint8_t dir) {
     p->room = next;
     if (dir <= EAST) p->x = dir == WEST ? 248 : 8;
     else p->y = dir == NORTH ? 152 : 8;
+    /* Phase 13: the Glass Song sequence is transient and room-local —
+       crossing any doorway (leaving or entering the Shoal) starts it
+       over. Completed resonance lives in Player.progress and is never
+       touched here. */
+    game.shoal_step = 0;
     screen(FIELD);
     return true;
 }
@@ -304,7 +339,12 @@ const char *target_name(uint8_t tile) {
     }
     if (tile == KEEPER) return keeper_names[rooms[game.p.room].keeper];
     if (tile == BELL) return "Tide Bell";
-    return tile >= BOARD ? names[tile - BOARD] : "Inspect";
+    /* Phase 13: the three stations are named explicitly before the
+       sparse names[] table, which only covers BOARD..MEMORY. */
+    if (tile == POOL_KEEL) return "Keel Pool";
+    if (tile == POOL_LANTERN) return "Lantern Pool";
+    if (tile == SHORE_DAWN) return "Dawn Shore";
+    return tile >= BOARD && tile <= MEMORY ? names[tile - BOARD] : "Inspect";
 }
 
 uint8_t journal_keeper_state(const Player *p, uint8_t keeper) {
@@ -475,5 +515,6 @@ void new_game(void) {
     game.facing = SOUTH;
     game.walk = 0;
     stride = 0;
+    game.shoal_step = 0;
     screen(FIELD);
 }

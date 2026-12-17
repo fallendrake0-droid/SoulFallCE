@@ -14,9 +14,12 @@ typedef struct { uint8_t data[RECORD]; } Slot;
 
 /* Format 1 stores the twelve byte-sized Player fields in declaration
    order. Detect padding or a layout change before copying that payload.
-   Offset 8 is the progress byte: the four cache bits from 1.0 plus the
-   three Phase 8 memory flags; bit 7 stays reserved, so PROGRESS_FLAGS
-   rejects it and 1.0-7.2 records (cache bits only) validate unchanged. */
+   Offset 8 is the progress byte: the four cache bits from 1.0, the
+   three Phase 8 memory flags, and — since Phase 13 — bit 7 for the
+   Glass Song resonance. PROGRESS_FLAGS now covers all eight bits, but
+   bit 7 is only valid with its Echo and Vesper prerequisites below,
+   so bare-bit-7 records (which no 12.2 binary ever wrote) are still
+   rejected and 1.0-7.2 records (cache bits only) validate unchanged. */
 _Static_assert(sizeof(Player) == CRC - PAYLOAD && offsetof(Player, room) == 0 &&
                offsetof(Player, x) == 1 && offsetof(Player, y) == 2 && offsetof(Player, hp) == 3 &&
                offsetof(Player, stock) == 4 && BUN == 0 && TEA == 1 && ITEMS == 2 &&
@@ -73,6 +76,15 @@ static bool valid(const Player *p) {
        (room 7 >= their ROOM_COUNT, bit 5 outside their ALL_KEEPERS). */
     if (!(done & BIT(VESPER)) &&
         (p->room == SHOAL || (done & BIT(MORROW)) || (p->spared & BIT(MORROW))))
+        return false;
+    /* Phase 13: the Glass Song resonance (progress bit 7) is only
+       reachable with all three Echoes carried and Vesper resolved —
+       the same story state that opens the Shoal itself. Morrow may be
+       unresolved, defeated or spared, and the equipped charm need not
+       stay Tideglass once the song is sung; old binaries reject bit 7
+       outright because their mask stopped at 0x7f (one-way extension). */
+    if ((p->progress & SHOAL_RESONANCE) &&
+        ((p->progress & MEMORY_FLAGS) != MEMORY_FLAGS || !(done & BIT(VESPER))))
         return false;
     return true;
 }

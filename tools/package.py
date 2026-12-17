@@ -69,6 +69,9 @@ def main():
     # Phase 12: the Shoal report documents the optional eighth room,
     # the sixth keeper and the story-mask rule for the endings.
     files["docs/SHOAL.md"] = Path("docs/SHOAL.md").read_bytes()
+    # Phase 13: the Resonance report documents the Glass Song puzzle,
+    # its transient sequence and the permanent bit-7 reward.
+    files["docs/RESONANCE.md"] = Path("docs/RESONANCE.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

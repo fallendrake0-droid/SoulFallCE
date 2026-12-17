@@ -17,6 +17,7 @@ typedef struct {
    two ending-archive copies (SFCETA/B). The archive never shares a slot
    with a checkpoint, so no name index can alias across the two. */
 static AppVar vars[4];
+static void fix_save_crc(uint8_t slot);
 static uint8_t active, fail_size;
 static bool fail_open, fail_lookup, short_write, fail_read, fail_close, low_ram;
 static unsigned writes;
@@ -152,7 +153,7 @@ void test_save(void) {
     }
     corrupt(0, 'Z'); corrupt(2, 2); corrupt(4, ROOM_COUNT); corrupt(5, 255);
     corrupt(6, 0); corrupt(7, 0); corrupt(7, 21); corrupt(8, 4); corrupt(9, 255);
-    corrupt(10, BIT(GALE)); corrupt(11, 1); corrupt(12, 0x80); /* reserved progress bit 7 */
+    corrupt(10, BIT(GALE)); corrupt(11, 1); corrupt(12, 0x80); /* bare bit 7 without Echoes or Vesper */
     corrupt(13, DELIVERED); corrupt(14, 4); corrupt(15, LENS);
     vars[0].size--;
     assert(save_load(NULL) == DAMAGED);
@@ -327,6 +328,178 @@ void shoal_save(void) {
     assert(!active);
     memset(vars, 0, sizeof vars);
     puts("ok: shoal gates both directions, unchanged format, 11.2 rooms all valid");
+}
+
+/* Phase 13: the Glass Song on disk. Handcrafted 12.2-era records
+   (bit 7 clear) load unchanged, the resonance flag round-trips with
+   its Echo and Vesper prerequisites, Morrow stays optional, charm
+   and room are never checked for the flag, and the downgrade stays
+   one-way: a 12.2 validator mask (0x7f) excludes bit 7. */
+void resonance_save(void) {
+    static const uint8_t twelve_two[] = {
+        'S', 'F', 1, 0,
+        7, 104, 104, 32,     /* SHOAL, (104,104), the 12.2 maximum HP */
+        2, 1,                /* stock */
+        0x3f, 0x0f,          /* all six keepers, Morrow spared */
+        0x7f,                /* caches + echoes, bit 7 clear */
+        2, 3, 3              /* letter delivered, three chimes, Tideglass */
+    };
+    Player p, copy;
+    int slot;
+    uint8_t arch[2];
+    uint16_t asize[2];
+    memset(vars, 0, sizeof vars);
+    new_game();
+
+    /* The handcrafted 12.2 checkpoint loads byte-for-byte. */
+    vars[0].exists = true;
+    vars[0].size = sizeof twelve_two; /* header + payload, CRC added next */
+    memcpy(vars[0].data, twelve_two, sizeof twelve_two);
+    /* The array holds header plus payload (16 bytes); the CRC is
+       appended in place to make the 18-byte record. */
+    vars[0].size = 18;
+    fix_save_crc(0);
+    assert(save_load(&copy) == READY);
+    assert(copy.progress == 0x7f && !(copy.progress & SHOAL_RESONANCE));
+    assert(copy.room == SHOAL && copy.hp == 32 && copy.charm == TIDEGLASS);
+    assert(copy.cleared == 0x3f && copy.spared == 0x0f);
+
+    /* This binary rewrites the same 12 payload bytes: 13.2 adds no
+       field and no encoding difference when bit 7 is clear (only the
+       serial and its CRC move, as they always did on every write). */
+    p = copy;
+    assert(save_write(&p));
+    slot = vars[0].exists && vars[1].exists &&
+           (uint8_t)(vars[1].data[3] - vars[0].data[3]) < 128 ? 1 : 0;
+    assert(vars[slot].exists && vars[slot].size == 18);
+    assert(vars[slot].data[2] == 1);
+    assert(!memcmp(vars[slot].data + 4, twelve_two + 4, 12));
+
+    /* Resonance round-trips: bit 7 with all three Echoes and Vesper. */
+    p.progress = 0xff;
+    assert(save_write(&p));
+    slot = (uint8_t)(vars[1].data[3] - vars[0].data[3]) < 128 ? 1 : 0;
+    assert(vars[slot].data[12] == 0xff);
+    assert(save_load(&copy) == READY && copy.progress == 0xff);
+
+    /* Read side: bit 7 without one Echo is rejected after CRC repair. */
+    memset(vars, 0, sizeof vars);
+    p.progress = 0xff;
+    assert(save_write(&p)); /* both slots missing: slot 0 */
+    vars[0].data[12] = (uint8_t)(0xff & ~MEMORY_DAWN);
+    fix_save_crc(0);
+    assert(save_load(&copy) == DAMAGED);
+
+    /* Read side: bit 7 without Vesper is rejected. A legal
+       story-keeper base (bit 7 clear) loads first; then strip Vesper
+       and set the flag - the resonance gate is the only one that can
+       fire (no Morrow bit is set). */
+    memset(vars, 0, sizeof vars);
+    new_game();
+    p.room = BEACH;
+    p.x = 40;
+    p.y = 80;
+    p.hp = 20;
+    p.cleared = STORY_KEEPERS;
+    p.spared = 0;
+    p.progress = 0x7f;
+    p.letter = DELIVERED;
+    p.tune = 3;
+    p.charm = TIDEGLASS;
+    assert(save_write(&p));
+    assert(save_load(&copy) == READY);
+    vars[0].data[10] = (uint8_t)(STORY_KEEPERS & ~BIT(VESPER));
+    vars[0].data[12] = (uint8_t)(0x7f | SHOAL_RESONANCE);
+    fix_save_crc(0);
+    assert(save_load(&copy) == DAMAGED);
+    /* Write side: the same state fails its gate. */
+    p.cleared = (uint8_t)(STORY_KEEPERS & ~BIT(VESPER));
+    p.progress = 0xff;
+    assert(!save_write(&p));
+
+    /* Morrow optional for resonance: unresolved, defeated, spared. */
+    for (uint8_t m = 0; m < 3; ++m) {
+        memset(vars, 0, sizeof vars);
+        new_game();
+        p.room = SHOAL;
+        p.x = 104;
+        p.y = 104;
+        p.hp = 20;
+        p.cleared = STORY_KEEPERS;
+        p.spared = 0;
+        if (m) {
+            p.cleared = ALL_KEEPERS;
+            p.spared = m == 2 ? BIT(MORROW) : 0;
+        }
+        p.progress = 0xff;
+        p.letter = DELIVERED;
+        p.tune = 3;
+        p.charm = TIDEGLASS;
+        assert(save_write(&p));
+        assert(save_load(&copy) == READY);
+        assert(copy.progress & SHOAL_RESONANCE);
+    }
+
+    /* Charm and room are never checked for the flag: Tideglass off,
+       saved outside the Shoal. */
+    memset(vars, 0, sizeof vars);
+    new_game();
+    p.room = CROWN;
+    p.x = 72;  /* the dry centre landing, tile (4,5) */
+    p.y = 88;
+    p.hp = 20;
+    p.cleared = STORY_KEEPERS;
+    p.spared = 0;
+    p.progress = 0xff;
+    p.charm = NONE;
+    assert(save_write(&p));
+    assert(save_load(&copy) == READY);
+    assert(copy.charm == NONE && (copy.progress & SHOAL_RESONANCE));
+
+    /* Invalid bits and every older invalid combination stay rejected. */
+    new_game();
+    p.room = BEACH;
+    p.x = 40;
+    p.y = 80;
+    p.hp = 20;
+    p.cleared = (uint8_t)(ALL_KEEPERS | 0x40);
+    p.spared = 0;
+    p.progress = 0x7f;
+    assert(!save_write(&p));
+    p.cleared = ALL_KEEPERS;
+    p.spared = (uint8_t)(ALL_KEEPERS | 0x80);
+    assert(!save_write(&p));
+    p.spared = 0;
+    p.room = SEALED;
+    p.progress = 0xff;
+    assert(!save_write(&p));
+    p.room = BEACH;
+    p.hp = 0;
+    assert(!save_write(&p));
+    p.hp = 20;
+
+    /* The 12.2 validator really did exclude the flag: with its
+       0x7f mask, every bit-7 record this build writes is rejected,
+       while all eleven older bits pass both ways. */
+    assert((0xff & ~0x7f) == SHOAL_RESONANCE);
+    assert((0x7f & SHOAL_RESONANCE) == 0);
+    assert((0x7f & ~0xff) == 0);
+
+    /* Format facts, and the ending archive stays out of every
+       checkpoint write (SFCETA/B slots untouched). */
+    assert(sizeof(Player) == 12 && sizeof twelve_two == 16 && twelve_two[2] == 1);
+    arch[0] = vars[2].exists;
+    arch[1] = vars[3].exists;
+    asize[0] = vars[2].size;
+    asize[1] = vars[3].size;
+    p.cleared = STORY_KEEPERS;
+    p.progress = 0xff;
+    assert(save_write(&p));
+    assert(vars[2].exists == arch[0] && vars[3].exists == arch[1]);
+    assert(vars[2].size == asize[0] && vars[3].size == asize[1]);
+
+    memset(vars, 0, sizeof vars);
+    puts("ok: 12.2 fixture loads unchanged, bit7 gates both directions, Morrow optional, archive untouched");
 }
 
 /* The ending archive: two independent AppVars, seven-byte records with
@@ -566,8 +739,9 @@ static void fix_save_crc(uint8_t slot) {
 
 /* Phase 8: the progress byte keeps offset 8 and the record stays 18
    bytes with format 1. Old 1.0-7.2 checkpoints (cache bits only) load
-   unchanged, all eight memory combinations round-trip, and the
-   reserved seventh bit never validates. */
+   unchanged and all eight memory combinations round-trip. Phase 13:
+   bit 7 is the Glass Song resonance, so PROGRESS_FLAGS is all eight
+   bits; a bare bit 7 (no Echoes, no Vesper) still never validates. */
 void test_progress(void) {
     Player p, loaded;
     static const uint8_t mbits[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
@@ -612,8 +786,8 @@ void test_progress(void) {
         assert(save_load(&loaded) == READY && !memcmp(&p, &loaded, sizeof p));
     }
 
-    /* A fully progressed player with every valid progress bit (0..6)
-       round-trips too: caches and echoes together. */
+    /* A fully progressed player with every valid progress bit (0..7)
+       round-trips too: caches, echoes and resonance together. */
     p.room = CROWN;
     p.x = 56; /* dry floor between the west water and the crystals */
     p.y = 80;
@@ -621,12 +795,12 @@ void test_progress(void) {
     p.spared = ALL_KEEPERS;
     p.tune = 3; /* Briar cleared implies the three chimes (story rule) */
     p.progress = PROGRESS_FLAGS;
-    assert(p.progress == 0x7f);
+    assert(p.progress == 0xff); /* Phase 13: all eight bits valid */
     assert(save_write(&p));
-    assert(save_load(&loaded) == READY && loaded.progress == 0x7f);
+    assert(save_load(&loaded) == READY && loaded.progress == 0xff);
 
-    /* The reserved seventh bit is rejected on write and on read, and a
-       refused write never reaches storage. */
+    /* A bare bit 7 without Echoes or Vesper is rejected on write and
+       on read, and a refused write never reaches storage. */
     unsigned before = writes;
     p.progress = 0x80;
     assert(!save_write(&p) && writes == before);

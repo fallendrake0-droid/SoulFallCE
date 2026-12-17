@@ -28,6 +28,10 @@ void title_screen(void) {
        it came from the field route. */
     game.resume = BOOT;
     game.resume_row = 0;
+    /* Phase 13: the Glass Song sequence never survives a trip to the
+       title, so Continue always restarts it at zero while the sung
+       resonance itself stays in the loaded Player. */
+    game.shoal_step = 0;
     /* The ending archive is independent of the player checkpoint: read
        it once per title visit, never per frame, and never let it reset
        the Player, the checkpoint or the save state. */

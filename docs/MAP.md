@@ -184,13 +184,19 @@ plus (2,239 cold paints matched in the renderer suite):
   to the pause menu, and cold-replay equality for every frame via
   `compare()`.
 
-**Phase 12 tests.** The suite now runs **55 groups** (2,651 cold
-paints); the original `atlas()` and `atlas_view()` groups are preserved
+**Phase 12 tests.** The suite ran **55 groups** (2,651 cold
+paints) at 12.2; the original `atlas()` and `atlas_view()` groups are preserved
 unchanged and two groups were added for this section: `shoal_world`
 (room data, the shared gate from both sides, keeper/journal/atlas
 views and the bounded portrait map) and `shoal_map_journal` (node,
 shut/open landing colours, sealed stub, warden light states, label
 clearance and objective on the real renderer).
+
+**Phase 13 tests.** The suite now runs **61 groups** (2,724 cold
+paints); every group above is preserved and `resonance_view` adds the
+Glass Song station frames (dormant, lit, sung), the clue and
+requirement dialogs, the HP meter and the journal Quiet/Sung line
+([RESONANCE.md](RESONANCE.md)).
 
 ## Known limitations
 

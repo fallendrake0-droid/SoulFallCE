@@ -656,6 +656,20 @@ void draw_journal(void) {
         }
     }
 
+    /* Phase 13: one Glass Song line in the gap between the last keeper
+       row (y133, ending y141) and the Echoes block (y158). The label
+       matches the left column's lilac style; the status word is
+       right-aligned to x280 with gfx_GetStringWidth exactly like a
+       keeper state, and reads straight from progress bit 7 — so it is
+       correct in any room and changes no save or archive byte. */
+    text(196, 147, LILAC, "Shoal");
+    {
+        bool sung = (game.p.progress & SHOAL_RESONANCE) != 0;
+        const char *song = sung ? "Sung" : "Quiet";
+        text(280 - (int)gfx_GetStringWidth(song), 147,
+             sung ? MINT : GOLD, song);
+    }
+
     /* Phase 8: the three echoes, a compact block below the keeper
        statuses. The count line plus one line per fragment keeps every
        row inside x196..280 and y158..192, clear of the divider; the

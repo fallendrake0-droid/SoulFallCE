@@ -11,6 +11,7 @@ void test_save(void);
 void test_archive(void);
 void test_engine(void);
 void shoal_save(void);
+void resonance_save(void);
 
 static void step(uint8_t keys) {
     static Input input;
@@ -2231,6 +2232,408 @@ static void story_ending_compat(void) {
     puts("ok: story masks pinned, endings ignore Morrow, Daybreak five conditions, six endings");
 }
 
+/* Phase 13: shared setup - a Tideglass-wearing, Echo-carrying player
+   standing at the Shoal spawn, stepped up onto the tile centre that
+   walk_to() requires. Morrow stays unresolved unless a test says so. */
+static void song_setup(void) {
+    new_game();
+    game.settings = INSTANT;
+    game.p.cleared = STORY_KEEPERS; /* a legal save state: the full story chain */
+    game.p.progress = MEMORY_FLAGS;
+    game.p.charm = TIDEGLASS;
+    game.p.tune = 3; /* BRIAR's gate: every cleared chain rings all three */
+    game.p.letter = DELIVERED;
+    game.p.room = SHOAL;
+    game.p.x = 8;
+    game.p.y = 80;
+    for (int i = 0; i < 4; ++i) step(UP);
+    assert(game.scene == FIELD && (game.p.x & 15) == 8 && (game.p.y & 15) == 8);
+    assert(game.shoal_step == 0);
+}
+
+/* Player equality apart from the two bytes this test's own walks
+   change: the song and the battle must write no other field. */
+static bool player_unchanged(const Player *a, const Player *b) {
+    Player ca = *a, cb = *b;
+    ca.x = cb.x = 0;
+    ca.y = cb.y = 0;
+    return !memcmp(&ca, &cb, sizeof ca);
+}
+
+/* Run the full Keel -> Lantern -> Dawn song through real field
+   interactions; returns with resonance sung. */
+static void sing_song(void) {
+    visit(POOL_KEEL);
+    visit(POOL_LANTERN);
+    assert(game.shoal_step == 2);
+    visit(SHORE_DAWN);
+    assert(game.shoal_step == 0 && (game.p.progress & SHOAL_RESONANCE));
+}
+
+/* Phase 13: the Glass Song's pure rules - the runtime bit contract
+   beside world.c's static asserts, the prerequisite helper, and the
+   REAL final-choice interaction proving resonance changes no ending. */
+static uint8_t ring_res(uint8_t memories, uint8_t spared, uint8_t caches,
+                        uint8_t charm, bool stay) {
+    game_init();
+    new_game();
+    game.p.progress |= (uint8_t)(memories | caches | SHOAL_RESONANCE);
+    game.p.spared = spared;
+    game.p.cleared = spared; /* spared implies cleared */
+    game.p.letter = DELIVERED;
+    game.p.tune = 3;
+    game.p.charm = charm;
+    return ring_state(stay);
+}
+
+static void resonance_rules(void) {
+    Player p, before;
+    static const uint8_t mb[3] = {MEMORY_KEEL, MEMORY_LANTERN, MEMORY_DAWN};
+
+    /* The progress-bit contract, pinned at runtime next to the
+       _Static_asserts in world.c. */
+    assert(CACHE_ROOMS == 0x33 && MEMORY_FLAGS == 0x4c);
+    assert(SHOAL_RESONANCE == 0x80 && PROGRESS_FLAGS == 0xff);
+    assert(!(CACHE_ROOMS & MEMORY_FLAGS) &&
+           !(CACHE_ROOMS & SHOAL_RESONANCE) &&
+           !(MEMORY_FLAGS & SHOAL_RESONANCE));
+    assert(ENDING_COUNT == 6 && ARCHIVE_VALID_MASK == 0x3f);
+    assert((BIT(ENDING_COUNT) - 1) == ARCHIVE_VALID_MASK);
+
+    /* NULL fails, and the helper never writes the Player it reads. */
+    assert(!resonance_ready(NULL));
+
+    /* All eight Echo combinations: only all three qualify, and only
+       with Tideglass worn, inside the Shoal, before the song is sung.
+       Morrow unresolved, defeated or spared never matters. */
+    for (uint8_t m = 0; m < 8; ++m) {
+        memset(&p, 0, sizeof p);
+        for (uint8_t i = 0; i < 3; ++i)
+            if (m & (uint8_t)(1u << i)) p.progress |= mb[i];
+        p.room = SHOAL;
+        p.charm = TIDEGLASS;
+        assert(resonance_ready(&p) == (m == 7));
+        p.cleared = BIT(MORROW);
+        assert(resonance_ready(&p) == (m == 7));
+        p.cleared = 0;
+        p.spared = BIT(MORROW);
+        assert(resonance_ready(&p) == (m == 7));
+        p.spared = 0;
+        if (m == 7) {
+            before = p;
+            assert(resonance_ready(&p));
+            assert(!memcmp(&before, &p, sizeof p)); /* pure */
+            p.charm = NONE;
+            assert(!resonance_ready(&p));
+            p.charm = SHELL;
+            assert(!resonance_ready(&p));
+            p.charm = LENS;
+            assert(!resonance_ready(&p));
+            p.charm = TIDEGLASS;
+            p.room = CROWN;
+            assert(!resonance_ready(&p));
+            p.room = BEACH;
+            assert(!resonance_ready(&p));
+            p.room = ROOM_COUNT; /* invalid room fails closed */
+            assert(!resonance_ready(&p));
+            p.room = SHOAL;
+            p.progress |= SHOAL_RESONANCE;
+            assert(!resonance_ready(&p)); /* already sung */
+        }
+    }
+
+    /* Difficulty, HP, inventory, caches, letter, chimes and endings
+       are never read by the prerequisite. */
+    memset(&p, 0, sizeof p);
+    p.progress = MEMORY_FLAGS;
+    p.room = SHOAL;
+    p.charm = TIDEGLASS;
+    p.hp = 1;
+    p.tune = 3;
+    p.letter = DELIVERED;
+    assert(resonance_ready(&p));
+    game_init();
+    new_game();
+    game.settings = TEMPEST;
+    game.p.progress = MEMORY_FLAGS;
+    game.p.room = SHOAL;
+    game.p.charm = TIDEGLASS;
+    assert(resonance_ready(&game.p));
+    game.settings = GENTLE;
+    assert(resonance_ready(&game.p));
+
+    /* The real final choice with bit 7 set: every ending is exactly
+       the Phase 11 answer, and Stay still always watches. */
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == DAYBREAK);
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, true) == WATCH);
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, NONE, false) == DAYBREAK);
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, 0, TIDEGLASS, false) == REMEMBRANCE);
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, 0, NONE, false) == REMEMBRANCE);
+    assert(ring_res(MEMORY_FLAGS, BIT(NIB), CACHE_ROOMS, TIDEGLASS, false) == ECHO);
+    assert(ring_res(MEMORY_FLAGS, 0, CACHE_ROOMS, TIDEGLASS, false) == SILENCE);
+    assert(ring_res(0, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == CHORUS);
+    assert(ring_res(0, 0, 0, TIDEGLASS, false) == SILENCE);
+    assert(ring_res(MEMORY_FLAGS, STORY_KEEPERS, CACHE_ROOMS, TIDEGLASS, true) == WATCH);
+
+    /* daybreak_ready itself ignores the resonance bit and Morrow. */
+    memset(&p, 0, sizeof p);
+    p.spared = STORY_KEEPERS;
+    p.progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS);
+    p.letter = DELIVERED;
+    p.tune = 3;
+    assert(daybreak_ready(&p));
+    p.progress |= SHOAL_RESONANCE;
+    assert(daybreak_ready(&p));
+    p.spared = (uint8_t)(STORY_KEEPERS | BIT(MORROW));
+    assert(daybreak_ready(&p)); /* Morrow stays optional */
+    p.spared = BIT(MORROW);
+    assert(!daybreak_ready(&p));
+    p.spared = STORY_KEEPERS;
+    p.progress = (uint8_t)(CACHE_ROOMS | SHOAL_RESONANCE); /* no Echoes */
+    assert(!daybreak_ready(&p));
+
+    game_init();
+    puts("ok: resonance bits and helper, prerequisites fail closed, endings and Daybreak unchanged");
+}
+
+/* Phase 13: the real sequence through actual field interactions -
+   order, one-step-at-a-time advancement, wrong-order recovery,
+   fail-closed prerequisites and the one-time grant. */
+static void resonance_sequence(void) {
+    Player before;
+    uint8_t hp0;
+
+    song_setup();
+
+    /* Wrong order first: Lantern alone and Dawn alone scatter. */
+    visit(POOL_LANTERN);
+    assert(game.scene == FIELD && game.shoal_step == 0);
+    visit(SHORE_DAWN);
+    assert(game.shoal_step == 0);
+    assert(!(game.p.progress & SHOAL_RESONANCE));
+
+    /* Keel advances exactly one step; Keel again while waiting for
+       Lantern resets instead of counting. */
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 1);
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 0);
+
+    /* Correct retry, then Dawn before Lantern resets. */
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 1);
+    visit(SHORE_DAWN);
+    assert(game.shoal_step == 0);
+    visit(POOL_KEEL);
+    visit(POOL_LANTERN);
+    assert(game.shoal_step == 2);
+    visit(POOL_KEEL); /* wrong station at step 2 resets */
+    assert(game.shoal_step == 0);
+
+    /* The full correct run completes and grants exactly once. */
+    before = game.p;
+    hp0 = game.p.hp;
+    assert(max_hp(&game.p) == 30 && hp0 == 20); /* five story keepers */
+    sing_song();
+    assert(game.p.progress == (uint8_t)(before.progress | SHOAL_RESONANCE));
+    assert(max_hp(&game.p) == 32);   /* +2 exactly */
+    assert(game.p.hp == hp0 + 2);    /* the two new HP restored */
+    assert(game.p.cleared == before.cleared && game.p.spared == before.spared);
+    assert(game.p.charm == before.charm && game.p.stock[0] == before.stock[0] &&
+           game.p.stock[1] == before.stock[1]);
+    /* The song itself never moves the player - only this test's own
+       walk_to() calls do - and it never touches the room. */
+    assert(game.p.room == before.room);
+    assert(game.p.letter == before.letter && game.p.tune == before.tune);
+
+    /* Re-interactions never grant another reward or move the counter. */
+    visit(POOL_KEEL);
+    visit(POOL_LANTERN);
+    visit(SHORE_DAWN);
+    assert(game.shoal_step == 0 && (game.p.progress & SHOAL_RESONANCE));
+    assert(max_hp(&game.p) == 32 && game.p.hp == hp0 + 2);
+
+    /* Missing Tideglass fails closed and resets a partial sequence. */
+    song_setup();
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 1);
+    game.p.charm = NONE;
+    visit(POOL_LANTERN);
+    assert(game.shoal_step == 0 && !(game.p.progress & SHOAL_RESONANCE));
+
+    /* Switching away from Tideglass mid-sequence: the next puzzle
+       interaction resets and explains (the message names Tideglass). */
+    song_setup();
+    visit(POOL_KEEL);
+    game.p.charm = SHELL;
+    visit(POOL_LANTERN);
+    assert(game.scene == FIELD && game.shoal_step == 0);
+    assert(game.talk.page && strstr(game.talk.page, "Tideglass"));
+    assert(!(game.p.progress & SHOAL_RESONANCE));
+
+    /* Missing Echoes fails closed with the count named, no mutation. */
+    song_setup();
+    game.p.progress &= (uint8_t)~MEMORY_DAWN;
+    before = game.p;
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 0 && player_unchanged(&before, &game.p));
+    assert(game.talk.page && strstr(game.talk.page, "Echoes"));
+
+    /* Morrow's state never matters: identical songs with Morrow
+       unresolved, defeated and spared. */
+    for (uint8_t m = 0; m < 3; ++m) {
+        song_setup();
+        if (m) game.p.cleared = (uint8_t)(STORY_KEEPERS | BIT(MORROW));
+        if (m == 2) game.p.spared = BIT(MORROW);
+        uint8_t cap0 = max_hp(&game.p);
+        Player base = game.p;
+        sing_song();
+        assert(max_hp(&game.p) == (uint8_t)(cap0 + 2));
+        assert(game.p.cleared == base.cleared && game.p.spared == base.spared);
+    }
+
+    game_init();
+    puts("ok: station order, one-step advances, wrong-order resets, fail-closed prerequisites, one-time grant");
+}
+
+/* Phase 13: the exact +2 reward - before/after maximum and current HP,
+   the cap, Keeper ladder interaction, Morrow's irrelevance, save
+   round-trip and rejected HP values. */
+static void resonance_reward(void) {
+    Player loaded;
+    uint8_t cap0;
+
+    /* Damaged player: +2 to both maximum and current HP. */
+    song_setup();
+    game.p.hp = 5;
+    cap0 = max_hp(&game.p);
+    assert(cap0 == 30 && game.p.hp == 5); /* 20 + 2*5 story keepers */
+    sing_song();
+    assert(max_hp(&game.p) == 32);
+    assert(game.p.hp == 7);
+
+    /* At full health the two new HP fill to the new maximum. */
+    song_setup();
+    game.p.hp = max_hp(&game.p);
+    cap0 = game.p.hp;
+    sing_song();
+    assert(max_hp(&game.p) == (uint8_t)(cap0 + 2));
+    assert(game.p.hp == cap0 + 2); /* capped at, never over, the max */
+
+    /* Morrow's clear/spare bits do not change the amount: the ladder
+       counts them like any keeper, the song still adds exactly two. */
+    song_setup();
+    game.p.cleared = (uint8_t)(STORY_KEEPERS | BIT(MORROW)); /* all six keepers */
+    game.p.spared = BIT(MORROW);
+    cap0 = max_hp(&game.p); /* 20 + 2*6 */
+    assert(cap0 == 32);
+    assert(game.p.hp == 20);
+    sing_song();
+    assert(max_hp(&game.p) == 34);
+    assert(game.p.hp == 22); /* 20 + the two new HP */
+
+    /* Saving and loading preserves the extra maximum and the flag. */
+    assert(save_write(&game.p));
+    assert(save_load(&loaded) == READY);
+    assert(loaded.progress & SHOAL_RESONANCE);
+    assert(max_hp(&loaded) == 34 && loaded.hp == 22);
+    /* Invalid HP values are still rejected against the NEW maximum. */
+    loaded.hp = 35;
+    assert(!save_write(&loaded));
+    loaded.hp = 34;
+    assert(save_write(&loaded)); /* at the maximum is legal */
+    loaded.hp = 0;
+    assert(!save_write(&loaded));
+    loaded.hp = 34;
+    assert(save_load(&loaded) == READY && loaded.hp == 34);
+
+    /* Never farmable: another pass changes nothing. */
+    uint8_t cap1 = max_hp(&game.p), hp1 = game.p.hp;
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 0);
+    assert(max_hp(&game.p) == cap1 && game.p.hp == hp1);
+
+    game_init();
+    puts("ok: exact +2 maximum and HP, cap at new max, Morrow irrelevant, save round-trip, HP bounds");
+}
+
+/* Phase 13: the transient sequence's lifetime - dialogue, pause,
+   Morrow's battle, room crossings, title, Continue and New Game -
+   plus the impossible-counter guard and the fact that no partial
+   progress is ever stored in the Player. */
+static void resonance_state(void) {
+    /* Survives pause/resume and ordinary dialogue. */
+    song_setup();
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 1);
+    tap(CLEAR);
+    assert(game.scene == PAUSED);
+    tap(BACK);
+    assert(game.scene == FIELD && game.shoal_step == 1);
+    walk_to(BOARD);
+    tap(OK);
+    assert(game.scene == TALK);
+    while (game.scene == TALK) tap(OK);
+    assert(game.scene == FIELD && game.shoal_step == 1);
+
+    /* Survives Morrow's battle and the return to the Shoal. */
+    Player before = game.p;
+    visit(KEEPER);
+    assert(game.scene == COMMAND && game.battle.id == MORROW);
+    tap(LEFT); /* wrap to the MERCY row */
+    assert(game.row == 3);
+    tap(OK); tap(RIGHT); tap(OK); /* retreat */
+    assert(game.scene == RESPONSE);
+    tap(OK);
+    assert(game.scene == FIELD && game.p.room == SHOAL);
+    assert(game.shoal_step == 1);
+    assert(player_unchanged(&before, &game.p)); /* battle wrote nothing */
+
+    /* Crossing any doorway resets; re-entering starts at zero. */
+    door(EXIT_W, CROWN);
+    assert(game.shoal_step == 0);
+    door(EXIT_E, SHOAL);
+    assert(game.shoal_step == 0 && game.p.room == SHOAL);
+
+    /* New Game resets everything, including a sung song. */
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 1);
+    new_game();
+    assert(game.shoal_step == 0 && !(game.p.progress & SHOAL_RESONANCE));
+
+    /* A completed song survives the title, but the sequence restarts;
+       Continue loads the flag and starts the counter at zero. */
+    song_setup();
+    sing_song();
+    assert(game.p.progress & SHOAL_RESONANCE);
+    assert(save_write(&game.p));
+    title_screen();
+    assert(game.shoal_step == 0 && (game.p.progress & SHOAL_RESONANCE));
+    assert(game.scene == TITLE && game.save_state >= READY);
+    tap(OK); /* Continue */
+    assert(game.scene == FIELD && (game.p.progress & SHOAL_RESONANCE));
+    assert(game.shoal_step == 0 && max_hp(&game.p) == 32);
+
+    /* Partial progress never reaches the Player byte. */
+    song_setup();
+    before = game.p;
+    visit(POOL_KEEL);
+    visit(POOL_LANTERN);
+    assert(game.shoal_step == 2);
+    assert(player_unchanged(&before, &game.p));
+
+    /* An impossible counter is clamped before it can matter. */
+    game.shoal_step = 200;
+    visit(POOL_KEEL);
+    assert(game.shoal_step == 1); /* clamped to 0, then Keel matched */
+    game.shoal_step = 7;
+    visit(POOL_LANTERN);
+    assert(game.shoal_step == 0); /* clamped, then wrong-station reset */
+
+    game_init();
+    puts("ok: sequence lifetime across dialogue, pause, battle, crossings, title and Continue");
+}
+
 int main(void) {
     test_save();
     test_archive();
@@ -2270,7 +2673,12 @@ int main(void) {
     patterns_by_mode();
     difficulty_routes();
     shoal_save();
+    resonance_save();
     story_ending_compat();
+    resonance_rules();
+    resonance_sequence();
+    resonance_reward();
+    resonance_state();
     charm_unlocks();
     charm_cycle();
     charm_combat();

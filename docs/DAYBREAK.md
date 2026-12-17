@@ -121,11 +121,19 @@ Morrow unmet and that a Morrow-only state rings no Daybreak.
   caption line differs (`Voices: n / 5` live, `From the archive` when
   opened from the gallery).
 
-## Tests (55 groups, 2,651 cold paints)
+The Phase 13 Glass Song (progress bit 7, `SHOAL_RESONANCE`) is
+deliberately **not** a sixth condition: `daybreak_ready()` reads the
+same five Phase 11 facts as before and ignores resonance entirely, so
+singing or not singing the song can neither unlock nor block DAYBREAK.
+
+## Tests (61 groups, 2,724 cold paints)
 
 All 45 Phase 10 groups were preserved; four groups were added below
 (Phase 12 later grew the suite to 55 groups and 2,651 cold paints —
-see [SHOAL.md](SHOAL.md)):
+see [SHOAL.md](SHOAL.md); Phase 13 grew it to 61 groups and 2,724
+cold paints, with `resonance_rules` replaying every ending through the
+real final choice with progress bit 7 set and confirming
+`daybreak_ready` still ignores it — see [RESONANCE.md](RESONANCE.md)):
 
 - **`daybreak_rules`** — the full decision matrix through the real
   TALK interaction (all five → DAYBREAK, Stay → WATCH, each single
