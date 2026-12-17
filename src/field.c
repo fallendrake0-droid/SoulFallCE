@@ -1,7 +1,10 @@
 #include "ui.h"
 
 _Static_assert(sizeof(gfx_sprite_t) == 2, "GraphX sprite header must be two bytes");
-_Static_assert(DRAGON - CRAB + 1 == KEEPERS, "One portrait per keeper");
+/* The five original keeper portraits stay contiguous (CRAB..DRAGON ==
+   VESPER + 1 ids); Morrow's portrait is appended at the end of the art
+   enum and reached only through keeper_sprite(). */
+_Static_assert(DRAGON - CRAB + 1 == VESPER + 1, "Five contiguous keeper portraits");
 _Static_assert(sizeof(Battle) + sizeof game.trail <= sizeof game.walking_patch, "Review the shared RAM budget");
 
 static uint8_t old_x, old_y, prompt;
@@ -11,8 +14,12 @@ static const Theme themes[] = {
     {SAND, BARK, SUN, SEA}, {DENIM, BLUE, HAZE, DEEP},
     {BARK, WINE, SAND, DEEP}, {LEAF, PINE, BUD, PINE},
     {BLUE, NIGHT, DENIM, DEEP}, {HAZE, DENIM, LILAC, BLUE},
-    {PLUM, NIGHT, DUSK, WINE}
+    {PLUM, NIGHT, DUSK, WINE},
+    /* Glass Shoal: pale glass floor, lilac seams, sun glints, deep
+       water edge — distinct from the seven existing rooms. */
+    {FOAM, LILAC, SUN, DEEP}
 };
+_Static_assert(sizeof themes / sizeof themes[0] == ROOM_COUNT, "One theme per room");
 
 static void ground(const Theme *t) {
     gfx_FillScreen(t->floor);
@@ -127,7 +134,7 @@ static void feature(const Stamp *s, uint8_t keeper) {
     } else {
         uint8_t shine = SUN;
         if (kind == KEEPER) {
-            id = CRAB + keeper;
+            id = keeper_sprite(keeper);
             shine = PEACH;
             if (game.p.cleared & BIT(keeper)) {
                 shine = MINT;

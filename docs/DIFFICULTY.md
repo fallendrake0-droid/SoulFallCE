@@ -115,7 +115,9 @@ AddressSanitizer and UndefinedBehaviorSanitizer, all fatal; the 10.2
 suite keeps every one of those groups and adds the Phase 10 charm
 groups (45 groups, 2,546 cold paints — [CHARMS.md](CHARMS.md)); the
 11.2 suite again keeps every group and adds the Phase 11 Daybreak
-groups (49 groups, 2,586 cold paints — [DAYBREAK.md](DAYBREAK.md)).
+groups (49 groups, 2,586 cold paints — [DAYBREAK.md](DAYBREAK.md)); the
+12.2 suite again keeps every group and adds the Phase 12 Shoal groups
+(55 groups, 2,651 cold paints — [SHOAL.md](SHOAL.md)).
 Coverage added in Phase 9:
 
 - **tide selector:** both wrap directions with `2nd`, `ENTER`,

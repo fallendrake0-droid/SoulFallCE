@@ -66,6 +66,9 @@ def main():
     # Phase 11: the Daybreak report documents the sixth ending, its
     # unlock rule, the priority table and the six-bit archive.
     files["docs/DAYBREAK.md"] = Path("docs/DAYBREAK.md").read_bytes()
+    # Phase 12: the Shoal report documents the optional eighth room,
+    # the sixth keeper and the story-mask rule for the endings.
+    files["docs/SHOAL.md"] = Path("docs/SHOAL.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

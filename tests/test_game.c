@@ -10,6 +10,7 @@
 void test_save(void);
 void test_archive(void);
 void test_engine(void);
+void shoal_save(void);
 
 static void step(uint8_t keys) {
     static Input input;
@@ -696,7 +697,7 @@ static void atlas(void) {
     assert(!memcmp(&before, &game.p, sizeof before));
     assert(game.facing == facing && !game.walk);
 
-    /* Seven unique nodes, each inside the pause panel with its label
+    /* Eight unique nodes, each inside the pause panel with its label
        line still above the bottom rule. */
     static uint8_t seen[ROOM_COUNT][2];
     for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
@@ -715,7 +716,8 @@ static void atlas(void) {
     assert(!atlas_node(ROOM_COUNT, &jx, &jy));
     assert(!atlas_node(UINT8_MAX, &jx, &jy));
 
-    /* Exactly the six real passages, each drawn once, none sealed, all
+    /* Exactly the seven real passages (six since Phase 5 plus Crown's
+       east landing to Glass Shoal), each drawn once, none sealed, all
        reciprocal in the current world, never a fake connection. */
     unsigned links = 0;
     for (uint8_t r = 0; r < ROOM_COUNT; ++r) {
@@ -738,13 +740,16 @@ static void atlas(void) {
                             world_exit_locked(peer, d ^ 1, &game.p)));
         }
     }
-    assert(links == 6);
+    assert(links == 7);
 
     /* Locked passages follow the real gates, answerable from any room. */
     Player p = {0};
     assert(world_exit_locked(LOCKS, EAST, &p));
     assert(world_exit_locked(QUAY, NORTH, &p));
     assert(world_exit_locked(STAIR, NORTH, &p));
+    /* Phase 12: Crown's east landing to Glass Shoal opens with Vesper. */
+    assert(world_exit_locked(CROWN, EAST, &p));
+    assert(!world_exit_locked(SHOAL, WEST, &p)); /* inside the shoal */
     assert(!world_exit_locked(BEACH, EAST, &p));
     assert(!world_exit_locked(QUAY, SOUTH, &p));
     assert(!world_exit_locked(QUAY, EAST, &p));
@@ -759,8 +764,12 @@ static void atlas(void) {
     assert(world_exit_locked(STAIR, NORTH, &p));
     p.cleared |= BIT(GALE);
     assert(!world_exit_locked(STAIR, NORTH, &p));
+    /* Vesper (defeated or spared) opens the shoal landing. */
+    p.cleared |= BIT(VESPER);
+    assert(!world_exit_locked(CROWN, EAST, &p));
     /* The helper and the gameplay entry point never disagree. */
-    static const uint8_t gated[][2] = {{LOCKS, EAST}, {QUAY, NORTH}, {STAIR, NORTH}};
+    static const uint8_t gated[][2] = {{LOCKS, EAST}, {QUAY, NORTH},
+                                       {STAIR, NORTH}, {CROWN, EAST}};
     static const uint8_t clears[] = {0, BIT(CLACK), BIT(BRIAR), BIT(NIB),
                                      BRANCHES, ALL_KEEPERS};
     for (unsigned c = 0; c < sizeof clears / sizeof clears[0]; ++c) {
@@ -1005,7 +1014,10 @@ static void equipment(void) {
 }
 
 static void settle(uint8_t id, bool spare) {
-    static const char *const acts[] = {"01", "10", "01", "101", "011"};
+    /* Correct ACT rows per keeper (the order bits in enemies[]): the
+       sixth string serves the optional Phase 12 encounter if a route
+       ever spares Morrow (0,1,0 = Trace, Share light, Trace). */
+    static const char *const acts[] = {"01", "10", "01", "101", "011", "010"};
     visit(KEEPER);
     assert(game.scene == COMMAND && game.battle.id == id);
     if (spare) {
@@ -1188,12 +1200,15 @@ static void final_choice(uint8_t memories, uint8_t spared, bool stay) {
     game.row = stay ? 1 : 0;
     tap(OK);
     assert(game.scene == ENDING && game.end_origin == END_LIVE);
+    /* Mirror of the production rule: only the five story-keeper bits
+       decide (Phase 12), so any Morrow bit in `spared` is ignored. */
+    uint8_t story = (uint8_t)(spared & STORY_KEEPERS);
     uint8_t want;
     if (stay) want = WATCH;
-    else if (memories == MEMORY_FLAGS && spared == ALL_KEEPERS)
+    else if (memories == MEMORY_FLAGS && story == STORY_KEEPERS)
         want = REMEMBRANCE;
-    else if (spared == ALL_KEEPERS) want = CHORUS;
-    else if (!spared) want = SILENCE;
+    else if (story == STORY_KEEPERS) want = CHORUS;
+    else if (!story) want = SILENCE;
     else want = ECHO;
     assert(game.ending == want);
     assert(game.end_stored && (game.archive_mask & BIT(want)));
@@ -1542,16 +1557,18 @@ static void difficulty_routes(void) {
         /* INSTANT text (as the original route group runs) stays constant
            so only the Tide mode varies between the three runs. */
         game.settings = (uint8_t)(modes[m] | INSTANT);
-        play(ALL_KEEPERS, true, false, false, CHORUS);
+        play(STORY_KEEPERS, true, false, false, CHORUS);
         play(0, false, false, false, SILENCE);
         play(BIT(NIB), false, false, false, ECHO);
         play(BIT(GALE) | BIT(CLACK), true, true, false, WATCH);
-        play(ALL_KEEPERS, true, false, true, DAYBREAK);
+        play(STORY_KEEPERS, true, false, true, DAYBREAK);
         /* The fifth ending still routes when exactly one Daybreak
            precondition is missing: the letter stays unsent. */
-        play(ALL_KEEPERS, false, false, true, REMEMBRANCE);
+        play(STORY_KEEPERS, false, false, true, REMEMBRANCE);
         assert(game.settings == (uint8_t)(modes[m] | INSTANT));
-        assert(game.p.cleared == ALL_KEEPERS && game.p.spared == ALL_KEEPERS);
+        /* The route resolves the five story keepers only; the optional
+           Morrow bit is never set by it (Phase 12). */
+        assert(game.p.cleared == STORY_KEEPERS && game.p.spared == STORY_KEEPERS);
     }
     game_init();
     puts("ok: six endings on full routes in standard, gentle and tempest");
@@ -1948,15 +1965,18 @@ static void daybreak_rules(void) {
     assert(!daybreak_ready(&p));
     p.tune = 3;
 
-    /* Out-of-range values fail closed, and the same facts in a
-       different build order give the same answer. */
+    /* Out-of-range values fail closed, extra keeper bits are ignored
+       (the helper masks to the five story keepers), and the same facts
+       in a different build order give the same answer. */
     p.tune = 4;
     assert(!daybreak_ready(&p));
     p.tune = 3;
     p.letter = 3;
     assert(!daybreak_ready(&p));
     p.letter = DELIVERED;
-    p.spared = 0xff;
+    p.spared = 0xff; /* bits 5..7 never block and never substitute */
+    assert(daybreak_ready(&p));
+    p.spared = (uint8_t)(ALL_KEEPERS & ~BIT(VESPER)); /* one spare short */
     assert(!daybreak_ready(&p));
     before = p;
     assert(!daybreak_ready(&p));
@@ -1982,12 +2002,12 @@ static void daybreak_route(void) {
 
     /* No game_init here: like the routes above, this run inherits the
        title flow (and its INSTANT text mode) from the previous group. */
-    play_full(ALL_KEEPERS, true, false, true, false, DAYBREAK);
+    play_full(STORY_KEEPERS, true, false, true, false, DAYBREAK);
     assert(game.scene == TITLE);
     assert(game.p.letter == DELIVERED && game.p.tune == 3);
     assert((game.p.progress & CACHE_ROOMS) == CACHE_ROOMS);
     assert((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS);
-    assert(game.p.spared == ALL_KEEPERS && game.p.cleared == ALL_KEEPERS);
+    assert(game.p.spared == STORY_KEEPERS && game.p.cleared == STORY_KEEPERS);
     assert(game.archive_mask & BIT(DAYBREAK));
     /* The final choice changed no Player byte. */
     assert(!memcmp(&before_final, &game.p, sizeof before_final));
@@ -1996,12 +2016,12 @@ static void daybreak_route(void) {
 
     /* Second order: the Echoes collected last, Dawn then Lantern then
        Keel, with deterministic inputs throughout. */
-    play_full(ALL_KEEPERS, true, false, true, true, DAYBREAK);
+    play_full(STORY_KEEPERS, true, false, true, true, DAYBREAK);
     assert(game.scene == TITLE);
     assert(game.p.letter == DELIVERED && game.p.tune == 3);
     assert((game.p.progress & CACHE_ROOMS) == CACHE_ROOMS);
     assert((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS);
-    assert(game.p.spared == ALL_KEEPERS && game.p.cleared == ALL_KEEPERS);
+    assert(game.p.spared == STORY_KEEPERS && game.p.cleared == STORY_KEEPERS);
     assert(game.archive_mask & BIT(DAYBREAK));
     assert(!memcmp(&before_final, &game.p, sizeof before_final));
     assert(save_load(&loaded) == READY);
@@ -2014,6 +2034,202 @@ void test_progress(void);
 void test_fifth(void);
 void test_charm_save(void);
 void test_daybreak(void);
+
+/* Phase 12: Glass Shoal as world data - the eighth room entry, its
+   reciprocal landing in rooms[] alone, the shared Vesper gate, the
+   keeper/journal/atlas views for the optional sixth keeper, the
+   bounded portrait mapping and the shoal objective. Pure helpers
+   over the authoritative tables; no rendering. */
+static void shoal_world(void) {
+    uint8_t peer;
+    bool shut;
+    Player p = {0};
+
+    /* The connection lives only in rooms[]: Crown's east landing is
+       the shoal, the shoal's west landing is the crown, and every
+       other exit keeps its 1.0 meaning. */
+    assert(rooms[CROWN].exit[EAST] == SHOAL && rooms[SHOAL].exit[WEST] == CROWN);
+    assert(rooms[SHOAL].exit[EAST] == SEALED && rooms[SHOAL].exit[NORTH] == SEALED &&
+           rooms[SHOAL].exit[SOUTH] == SEALED);
+    assert(!strcmp(rooms[SHOAL].name, "Glass Shoal"));
+    assert(rooms[SHOAL].keeper == MORROW && rooms[CROWN].keeper == VESPER);
+    assert(rooms[BEACH].keeper == KEEPERS && rooms[LOCKS].keeper == CLACK &&
+           rooms[WOOD].keeper == BRIAR && rooms[GROTTO].keeper == NIB &&
+           rooms[STAIR].keeper == GALE);
+
+    /* The shared gate: shut until Vesper is resolved, answerable
+       from either side of the passage, open for both outcomes. */
+    assert(world_exit_locked(CROWN, EAST, &p));
+    assert(!world_exit_locked(SHOAL, WEST, &p)); /* inside: leaving is free */
+    assert(atlas_link(&p, CROWN, EAST, &peer, &shut) && peer == SHOAL && shut);
+    p.cleared = BIT(VESPER);
+    assert(!world_exit_locked(CROWN, EAST, &p));
+    assert(atlas_link(&p, CROWN, EAST, &peer, &shut) && !shut);
+    p.cleared = (uint8_t)(BIT(VESPER) | BIT(MORROW));
+    assert(atlas_link(&p, CROWN, EAST, &peer, &shut) && !shut);
+    p.spared = BIT(MORROW);
+    assert(atlas_link(&p, CROWN, EAST, &peer, &shut) && !shut);
+
+    /* Keeper views: the shoal light follows the optional keeper, the
+       journal reads all three states, unknown inputs fail closed. */
+    p.cleared = p.spared = 0;
+    assert(atlas_keeper(&p, SHOAL) == ATLAS_OPEN);
+    assert(journal_keeper_state(&p, MORROW) == JOURNAL_UNRESOLVED);
+    p.cleared = (uint8_t)(BIT(VESPER) | BIT(MORROW));
+    assert(atlas_keeper(&p, SHOAL) == ATLAS_BEATEN);
+    assert(journal_keeper_state(&p, MORROW) == JOURNAL_DEFEATED);
+    p.spared = BIT(MORROW);
+    assert(atlas_keeper(&p, SHOAL) == ATLAS_SPARED);
+    assert(journal_keeper_state(&p, MORROW) == JOURNAL_SPARED);
+    assert(journal_keeper_state(NULL, MORROW) == JOURNAL_UNKNOWN);
+    assert(journal_keeper_state(&p, KEEPERS) == JOURNAL_UNKNOWN);
+    assert(atlas_keeper(&p, ROOM_COUNT) == ATLAS_NONE);
+    assert(atlas_keeper(NULL, SHOAL) == ATLAS_NONE);
+
+    /* The portrait mapping is the bounded central table: five
+       original sprites in id order plus the appended shore bird. */
+    assert(keeper_sprite(CLACK) == CRAB && keeper_sprite(BRIAR) == DEER);
+    assert(keeper_sprite(NIB) == SQUID && keeper_sprite(GALE) == HERON);
+    assert(keeper_sprite(VESPER) == DRAGON && keeper_sprite(MORROW) == GLASSBIRD);
+    assert(keeper_sprite(KEEPERS) == STONE && keeper_sprite(UINT8_MAX) == STONE);
+
+    /* The optional objective never replaces a main-story one. */
+    new_game();
+    game.p.room = SHOAL;
+    assert(!strcmp(objective(), "Meet Morrow"));
+    game.p.cleared = (uint8_t)(BIT(VESPER) | BIT(MORROW));
+    assert(!strcmp(objective(), "West to Bell Crown"));
+    game.p.room = CROWN;
+    game.p.cleared = 0;
+    assert(!strcmp(objective(), "Face Vesper"));
+    game.p.cleared = BIT(VESPER);
+    assert(!strcmp(objective(), "Touch the Bell"));
+
+    game_init();
+    puts("ok: shoal room data, shared Vesper gate, keeper views, portraits and objective");
+}
+
+/* Phase 12: the optional sixth keeper through the existing battle
+   system only - stats, deterministic patterns, a wrong ACT that
+   costs no trust, premature mercy, retreat, defeat and the peaceful
+   route, with no reward beyond the one bit. */
+static void morrow_battle(void) {
+    new_game();
+    game.settings = INSTANT;
+
+    /* The entry itself: bounds, stats and the shared guards. */
+    assert(enemies[MORROW].hp == 44 && enemies[MORROW].power == 5);
+    assert(enemies[MORROW].steps == 3 && enemies[MORROW].order == 2);
+    game.battle.id = KEEPERS;
+    assert(!battle_ready(COMMAND));
+    battle_start(MORROW);
+    assert(battle_ready(COMMAND) && game.battle.hp == 44 && !game.battle.trust);
+
+    /* The patterns reuse the existing deterministic ones and cycle
+       with the shared turn counter. */
+    soul_begin();
+    assert(game.battle.soul.pattern == STORM && game.battle.soul.limit == 164);
+    soul_begin();
+    assert(game.battle.soul.pattern == QUILLS);
+    soul_begin();
+    assert(game.battle.soul.pattern == STORM && !game.battle.turn);
+
+    /* A wrong ACT costs no trust and records nothing. */
+    dodge(); /* soul_begin opens the dodge; take no hits */
+    assert(game.scene == COMMAND && game.p.hp == 20);
+    tap(RIGHT); tap(OK); tap(RIGHT); tap(OK);
+    assert(game.scene == RESPONSE && !game.battle.trust);
+    assert(!game.p.cleared && !game.p.spared);
+    tap(OK);
+    dodge();
+    assert(game.scene == COMMAND && game.p.hp == 20);
+    assert(game.row == 1); /* the ACT command is still selected */
+
+    /* Premature mercy only points at the real path. */
+    tap(LEFT); tap(LEFT); /* wrap to the MERCY row */
+    assert(game.row == 3);
+    tap(OK); tap(OK); tap(OK);
+    assert(game.scene == COMMAND && game.row == 3 &&
+           !game.p.cleared && !game.p.spared);
+
+    /* Retreat: Morrow is not Vesper, so the second mercy row leaves
+       with the undertow and records nothing. */
+    tap(OK); tap(RIGHT); tap(OK);
+    assert(game.scene == RESPONSE);
+    tap(OK);
+    assert(game.scene == FIELD && !game.p.cleared && !game.p.spared);
+
+    /* The peaceful route on the real field: reach the shoal with
+       Vesper resolved, spare the warden, never farm it back. */
+    game_init();
+    new_game();
+    game.settings = INSTANT;
+    game.p.cleared = STORY_KEEPERS;
+    game.p.room = SHOAL;
+    game.p.x = 104;
+    game.p.y = 104;
+    uint8_t mask = game.archive_mask;
+    settle(MORROW, true);
+    assert(game.p.cleared == ALL_KEEPERS && game.p.spared == BIT(MORROW));
+    assert(game.archive_mask == mask);
+
+    /* The defeat route on a fresh shoal: same encounter, one bit. */
+    game_init();
+    new_game();
+    game.settings = INSTANT;
+    game.p.cleared = STORY_KEEPERS;
+    game.p.room = SHOAL;
+    game.p.x = 104;
+    game.p.y = 104;
+    settle(MORROW, false);
+    assert(game.p.cleared == ALL_KEEPERS && !game.p.spared);
+
+    game_init();
+    puts("ok: Morrow stats, patterns, wrong ACT, mercy, retreat, defeat and spare");
+}
+
+/* Phase 12: endings stay exactly the Phase 11 six. Both masks are
+   pinned, every ending decision depends only on the five story
+   bits, Daybreak still ignores Morrow, and the archive still holds
+   six ending bits. */
+static void story_ending_compat(void) {
+    assert(STORY_KEEPERS == 0x1f && ALL_KEEPERS == 0x3f);
+    assert(BIT(KEEPERS) - 1 == ALL_KEEPERS && STORY_KEEPERS < ALL_KEEPERS);
+    assert(ENDING_COUNT == 6 && ARCHIVE_VALID_MASK == 0x3f);
+    assert((BIT(ENDING_COUNT) - 1) == ARCHIVE_VALID_MASK);
+    game_init();
+    assert(!game.archive_mask); /* a fresh install has archived nothing */
+
+    /* Exhaustive: for every story subset, adding or removing the
+       optional sixth bit never changes the chosen ending. The helper
+       drives the real FINAL choice and mirrors the story-only rule,
+       so a production path that read Morrow would fail here. */
+    for (uint8_t story = 0; story <= STORY_KEEPERS; ++story) {
+        final_choice(MEMORY_FLAGS, story, false);
+        final_choice(MEMORY_FLAGS, (uint8_t)(story | BIT(MORROW)), false);
+        final_choice(0, story, true);
+        final_choice(0, (uint8_t)(story | BIT(MORROW)), true);
+    }
+
+    /* Daybreak keeps the five Phase 11 conditions and never reads
+       Morrow: all six spared is ready, Morrow alone is not. */
+    Player p = {0};
+    p.tune = 3;
+    p.letter = DELIVERED;
+    p.progress = (uint8_t)(CACHE_ROOMS | MEMORY_FLAGS);
+    p.cleared = p.spared = STORY_KEEPERS;
+    assert(daybreak_ready(&p));
+    p.cleared = p.spared = ALL_KEEPERS;
+    assert(daybreak_ready(&p));
+    p.cleared = p.spared = BIT(MORROW);
+    assert(!daybreak_ready(&p));
+    p.cleared = p.spared = 0;
+    assert(!daybreak_ready(&p));
+    assert(!daybreak_ready(NULL));
+
+    game_init();
+    puts("ok: story masks pinned, endings ignore Morrow, Daybreak five conditions, six endings");
+}
 
 int main(void) {
     test_save();
@@ -2031,17 +2247,19 @@ int main(void) {
     geometry();
     movement();
     atlas();
+    shoal_world();
     patterns();
     battle_cases();
+    morrow_battle();
     equipment();
-    play(ALL_KEEPERS, true, false, false, CHORUS);
+    play(STORY_KEEPERS, true, false, false, CHORUS);
     play(0, false, false, false, SILENCE);
     play(BIT(NIB), false, false, false, ECHO);
     play(BIT(GALE) | BIT(CLACK), true, true, false, WATCH);
     /* The sixth ending, reached through a real peaceful playthrough:
        letter delivered, chimes at three, all four caches, all three
-       fragments and every keeper spared. */
-    play(ALL_KEEPERS, true, false, true, DAYBREAK);
+       fragments and every story keeper spared. */
+    play(STORY_KEEPERS, true, false, true, DAYBREAK);
     tap(CLEAR);
     assert(game.scene == EXIT);
     puts("ok: six complete routes, all encounters and endings, checkpoint/continue, restart");
@@ -2051,6 +2269,8 @@ int main(void) {
     tempest_rules();
     patterns_by_mode();
     difficulty_routes();
+    shoal_save();
+    story_ending_compat();
     charm_unlocks();
     charm_cycle();
     charm_combat();

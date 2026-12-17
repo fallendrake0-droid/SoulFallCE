@@ -72,7 +72,9 @@ void soul_begin(void) {
     static const uint8_t attacks[KEEPERS][ATTACK_CYCLE] = {
         {BREAKERS, BREAKERS, RAINFALL}, {RAINFALL, BREAKERS, RAINFALL},
         {QUILLS, RAINFALL, QUILLS}, {CROSSWIND, DUAL, CROSSWIND},
-        {ORBIT, STORM, DUAL}
+        {ORBIT, STORM, DUAL},
+        /* Morrow (Phase 12) reuses existing deterministic patterns. */
+        {STORM, QUILLS, STORM}
     };
     Battle *b = &game.battle;
     Soul *s = &b->soul;

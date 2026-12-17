@@ -11,7 +11,9 @@ static const char *const boards[] = {
     "Two notes lift the north gate.\nEast: Nib in Ink Grotto.\nSouth: Briar in Bellwood.",
     "To wake a tree, ring in order:\nRain, then Bud, then Flower.\nLook for R, B and F.",
     "The lens in the north chest\nmakes a lamp burn hotter.\nChange charms in the pause menu.",
-    "A sailor carved these words:\n'Gale still waits on this stair.\nNobody told her the war is over.'"
+    "A sailor carved these words:\n'Gale still waits on this stair.\nNobody told her the war is over.'",
+    /* Index 6 is Bell Crown, which has no sign; Glass Shoal (7) does. */
+    [SHOAL] = "The pools hold what the tide\nforgot. Morrow keeps them.\nWest: Bell Crown, past the warden."
 };
 
 void begin_text(const char *script) {
@@ -115,7 +117,7 @@ static void chime(uint8_t tile) {
 
 static void keeper(uint8_t id) {
     if (game.p.spared & BIT(id)) {
-        say(keeper_names[id], CRAB + id, enemies[id].after);
+        say(keeper_names[id], keeper_sprite(id), enemies[id].after);
     } else if (game.p.cleared & BIT(id)) {
         lamp("A cold stone.\nIt used to know a song.");
     } else if (id == BRIAR && game.p.tune != 3) {
@@ -192,14 +194,18 @@ void talk_step(uint8_t press) {
     } else if (choice == FINAL) {
         /* Stay always watches; ringing prefers Daybreak when every one
            of its five preconditions holds, then the fifth ending when
-           all three memories were found and every keeper was spared;
-           otherwise the original four outcomes are unchanged. */
+           all three memories were found and every story keeper was
+           spared; otherwise the original four outcomes are unchanged.
+           Phase 12: every keeper test reads STORY_KEEPERS (the five
+           original bits) so the optional Morrow spare can neither
+           block nor change any of the six endings. */
+        uint8_t story = (uint8_t)(game.p.spared & STORY_KEEPERS);
         if (game.row) game.ending = WATCH;
         else if (daybreak_ready(&game.p)) game.ending = DAYBREAK;
         else if ((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
-                 game.p.spared == ALL_KEEPERS) game.ending = REMEMBRANCE;
-        else if (game.p.spared == ALL_KEEPERS) game.ending = CHORUS;
-        else if (!game.p.spared) game.ending = SILENCE;
+                 story == STORY_KEEPERS) game.ending = REMEMBRANCE;
+        else if (story == STORY_KEEPERS) game.ending = CHORUS;
+        else if (!story) game.ending = SILENCE;
         else game.ending = ECHO;
         /* Record the ending in the archive before the ending screen
            exists: no player checkpoint is written here, and a failed

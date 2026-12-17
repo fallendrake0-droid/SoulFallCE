@@ -1,8 +1,9 @@
 # SoulFallCE world map and Field Journal
 
 *(Phase 5 introduced the map; Phase 7 added the Field Journal
-navigation described in the marked section below. The Phase 5
-measurements are preserved unchanged.)*
+navigation described in the marked section below; Phase 12 added the
+eighth node and the optional landing described in the marked section
+below. The Phase 5 measurements are preserved unchanged.)*
 
 **Phase 5** adds a read-only world map to the pause menu: all seven
 rooms, their real connections, the live story locks, keeper progress and
@@ -59,6 +60,7 @@ per room, asserted against `ROOM_COUNT` at compile time):
 | Ink Grotto | Grotto | right of Lamplow |
 | Wind Stair | Stair | above Lamplow |
 | Bell Crown | Crown | top, above Wind Stair |
+| Glass Shoal | Shoal | *(Phase 12)* east of Crown, inside the panel |
 
 The **full current room name** is printed at the top of the panel at
 all times, so the short labels never leave you guessing. The current
@@ -91,6 +93,7 @@ map and the doors can never disagree:
 | Salt Locks → east | **Clack** cleared |
 | Lamplow → north | **Briar and Nib** both cleared (one is not enough) |
 | Wind Stair → north | **Gale** cleared |
+| Bell Crown → east *(Phase 12)* | **Vesper** cleared (defeated or spared — either opens it) |
 
 ## Keeper progress
 
@@ -112,6 +115,23 @@ The live `objective()` string is printed on its own line at the bottom
 of the panel — the same function the pause-menu hint uses, so it always
 matches your actual next step ("East to the locks", "Meet Clack",
 "Climb north", …).
+
+## Phase 12 addition — the eighth node
+
+Glass Shoal is drawn from the same helpers as the original seven:
+one byte pair in `atlas_nodes` (210, 70 — east of Crown, inside the
+panel), the label `Shoal` centred on its own line clear of `Crown`,
+and the `CROWN → SHOAL` line produced by `atlas_link()` over the
+reciprocal `rooms[]` exits — no second connection table. The line
+follows the shared `world_exit_locked()` gate: **peach while Vesper
+stands, mint once the bit is set**, computed from both ends, so the
+lock reads correctly from either node. East of the Shoal node nothing
+is drawn (that exit is sealed). The warden light above the node obeys
+the same wine/sun/mint rule as every other keeper light, and the live
+objective line prints the shoal's own `objective()` string when you
+are standing there. Eight unique nodes stay inside the panel with all
+labels above the bottom rule; the original seven coordinates are
+byte-identical to Phase 5.
 
 ## Rendering behaviour
 
@@ -164,9 +184,17 @@ plus (2,239 cold paints matched in the renderer suite):
   to the pause menu, and cold-replay equality for every frame via
   `compare()`.
 
+**Phase 12 tests.** The suite now runs **55 groups** (2,651 cold
+paints); the original `atlas()` and `atlas_view()` groups are preserved
+unchanged and two groups were added for this section: `shoal_world`
+(room data, the shared gate from both sides, keeper/journal/atlas
+views and the bounded portrait map) and `shoal_map_journal` (node,
+shut/open landing colours, sealed stub, warden light states, label
+clearance and objective on the real renderer).
+
 ## Known limitations
 
-- The map shows all seven rooms from the start; there is no fog of war
+- The map shows all eight rooms from the start; there is no fog of war
   or visited-room history (nothing is persisted — saves are unchanged).
 - It is read-only: no panning, no fast travel, no map markers beyond
   the current room and keeper lights.

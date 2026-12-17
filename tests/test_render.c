@@ -122,7 +122,10 @@ static void assets(void) {
         [WALK_S] = 0x8ed19b09u, [HERO_N] = 0x51bb81e5u,
         [WALK_N] = 0x894507b5u, [HERO_W] = 0xd768dd36u,
         [WALK_W] = 0x9fec11f6u, [HERO_E] = 0x21757db2u,
-        [WALK_E] = 0xe06e3b52u
+        [WALK_E] = 0xe06e3b52u,
+        /* Phase 12: Morrow's appended shore-bird portrait. Every
+           earlier hash above is preserved byte for byte. */
+        [GLASSBIRD] = 0x5ae1faabu
     };
     for (unsigned id = 0; id < ART_COUNT; ++id) {
         unsigned scale = id == LIGHT || id == HOME ? 2 : 1;
@@ -156,7 +159,7 @@ static void assets(void) {
     actor(76 + ARENA_W - 7, 96 + ARENA_H - 7, 7,
           "..LLL.." ".LPPPL." "LPQQQPL" "LPQHQPL" "LPQQQPL" ".LPPPL." "..LLL..");
     compare();
-    puts("ok: original palette, 25 decoded sprites and both arena sprites at the edges");
+    puts("ok: original palette, 26 decoded sprites and both arena sprites at the edges");
 }
 
 static void counter(void) {
@@ -422,11 +425,14 @@ static void journal_view(void) {
     assert(box_count(IVORY, 104, 168, 140, 176) > 20);     /* Charm: None */
     assert(box_count(IVORY, 104, 178, 180, 186) > 40);     /* bun 0 tea 0 */
     assert(box_count(IVORY, 104, 188, 150, 196) > 30);     /* 20/20 */
-    /* All five keepers unresolved. */
-    static const uint8_t krows[5] = {78, 94, 110, 126, 142};
-    for (unsigned k = 0; k < 5; ++k) {
+    /* All six keepers on one compact line each (Phase 12): name at
+       the left of the column, the 32 px state word right-aligned to
+       x280 on the same line. */
+    static const uint8_t krows[6] = {78, 89, 100, 111, 122, 133};
+    for (unsigned k = 0; k < 6; ++k) {
         assert(box_count(IVORY, 196, krows[k], 245, krows[k] + 8) > 25);
-        assert(box_count(WINE, 200, krows[k] + 8, 278, krows[k] + 16) > 25);
+        assert(box_count(WINE, 248, krows[k], 281, krows[k] + 8) > 20);
+        assert(box_count(IVORY, 248, krows[k], 281, krows[k] + 8) == 0);
     }
     /* Column gutter and bounds: no value text crosses into the right
        column, no keeper text reaches the border, no line runs below
@@ -567,16 +573,16 @@ static void journal_view(void) {
     game.p.cleared = ALL_KEEPERS;
     game.redraw = FULL;
     paint();
-    for (unsigned k = 0; k < 5; ++k) {
-        assert(box_count(GOLD, 200, krows[k] + 8, 278, krows[k] + 16) > 25);
-        assert(box_count(WINE, 200, krows[k] + 8, 278, krows[k] + 16) == 0);
+    for (unsigned k = 0; k < 6; ++k) {
+        assert(box_count(GOLD, 248, krows[k], 281, krows[k] + 8) > 20);
+        assert(box_count(WINE, 248, krows[k], 281, krows[k] + 8) == 0);
     }
     game.p.spared = ALL_KEEPERS;
     game.redraw = FULL;
     paint();
-    for (unsigned k = 0; k < 5; ++k) {
-        assert(box_count(MINT, 200, krows[k] + 8, 278, krows[k] + 16) > 25);
-        assert(box_count(GOLD, 200, krows[k] + 8, 278, krows[k] + 16) == 0);
+    for (unsigned k = 0; k < 6; ++k) {
+        assert(box_count(MINT, 248, krows[k], 281, krows[k] + 8) > 20);
+        assert(box_count(GOLD, 248, krows[k], 281, krows[k] + 8) == 0);
     }
 
     /* Reopening after progress changes shows the fresh objective too. */
@@ -639,7 +645,7 @@ static void dialogue(void) {
         {BEACH, PIP}, {BEACH, MEMORY}, {LOCKS, BOARD}, {QUAY, SPRING},
         {QUAY, FEN}, {QUAY, MEMORY},
         {WOOD, RAIN}, {WOOD, BUDDING}, {WOOD, FLOWER}, {GROTTO, CACHE},
-        {GROTTO, MEMORY}, {STAIR, CACHE}, {CROWN, BELL}
+        {GROTTO, MEMORY}, {STAIR, CACHE}, {CROWN, BELL}, {SHOAL, BOARD}
     };
     for (unsigned i = 0; i < sizeof scenes / sizeof scenes[0]; ++i) {
         for (int instant = 0; instant <= 1; ++instant) {
@@ -685,7 +691,7 @@ static void dialogue(void) {
     paint();
     while (game.talk.shown < game.talk.length) press(0);
     compare();
-    puts("ok: seven rooms, three echoes, final reveal, spring, chimes, chests, resume and long text");
+    puts("ok: eight rooms, three echoes, final reveal, shoal board, spring, chimes, chests, resume and long text");
 }
 
 static void combat(void) {
@@ -1320,6 +1326,189 @@ static void daybreak_view(void) {
     puts("ok: Endings n/6 and n/a, six rows, row 6 select and wrap, locked Daybreak, same art live and archived, incremental frames");
 }
 
+/* Phase 12: Glass Shoal on the world map and in the field journal.
+   The eighth node sits east of Bell Crown inside the panel, its
+   landing is drawn shut until Vesper is resolved and open after, the
+   warden's light tracks the optional keeper, and the journal keeps
+   six one-line keeper rows with the Echoes block below them. */
+static void shoal_map_journal(void) {
+    start();
+    press(0);
+    new_game();
+    game.p.cleared = 0;
+    game.p.room = SHOAL;
+    game.p.x = 100;
+    game.p.y = 105;
+    game.redraw = FULL;
+    paint();
+    press(CLEAR);
+    assert(game.scene == PAUSED && !game.row);
+    press(DOWN);
+    press(OK);
+    assert(game.scene == ATLAS);
+
+    /* The shoal node: current-room gold fill with its sun rim, the
+       crown's own node and label untouched beside it, labels clear. */
+    assert(box_count(GOLD, 205, 67, 215, 73) > 50);
+    assert(box_count(SUN, 200, 70, 201, 72) > 0);
+    assert(box_count(DENIM, 153, 64, 171, 76) > 40);
+    assert(box_count(IVORY, 142, 78, 182, 86) > 25);   /* Crown label */
+    assert(box_count(SUN, 190, 78, 230, 86) > 25);     /* Shoal label */
+    assert(box_count(SUN, 183, 78, 189, 86) == 0);     /* no overlap */
+
+    /* Shut: the crown-to-shoal line in the lock colour, nothing east
+       of the node where that exit is sealed. */
+    assert(box_count(PEACH, 163, 69, 210, 72) > 25);
+    assert(box_count(MINT, 163, 69, 210, 72) == 0);
+    assert(box_count(PEACH, 211, 69, 241, 72) == 0);
+    assert(box_count(MINT, 211, 69, 241, 72) == 0);
+
+    /* The warden light and the live shoal objective. */
+    assert(box_count(WINE, 216, 59, 221, 63) > 4);
+    assert(box_count(MINT, 100, 180, 220, 189) > 30);
+
+    /* Vesper resolved: the same line switches to the open colour. */
+    game.p.cleared = STORY_KEEPERS;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(MINT, 163, 69, 210, 72) > 25);
+    assert(box_count(PEACH, 163, 69, 210, 72) == 0);
+
+    /* The optional keeper's light follows its own three states. */
+    game.p.cleared = ALL_KEEPERS;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(SUN, 216, 59, 221, 63) > 4);
+    game.p.spared = BIT(MORROW);
+    game.redraw = FULL;
+    paint();
+    assert(box_count(MINT, 216, 59, 221, 63) > 4);
+
+    /* The journal: Morrow's row reads name left, state right, on one
+       line, with the Echoes block still below all six rows. */
+    press(OK);
+    assert(game.scene == JOURNAL);
+    assert(box_count(IVORY, 196, 133, 245, 141) > 25);
+    assert(box_count(MINT, 248, 133, 281, 141) > 20);
+    assert(box_count(IVORY, 248, 133, 281, 141) == 0);
+    assert(box_count(IVORY, 196, 142, 281, 157) == 0);
+    assert(box_count(LILAC, 196, 158, 244, 165) > 30);
+    assert(box_count(IVORY, 247, 158, 271, 165) > 15);
+
+    /* Return through the map to the field, cold and byte-identical. */
+    press(CLEAR);
+    assert(game.scene == ATLAS);
+    press(CLEAR);
+    assert(game.scene == PAUSED);
+    press(BACK);
+    assert(game.scene == FIELD);
+    compare();
+    puts("ok: shoal node, shut and open landing, warden light, objective, Morrow row");
+}
+
+/* Phase 12: Glass Shoal on the field itself - its own theme and
+   scenery from the existing primitives, the board, the warden's
+   appended portrait, the six-light HUD, the live footer objective,
+   both door directions, the battle header, and byte-identical cold
+   frames across leave and return. */
+static void shoal_view(void) {
+    start();
+    press(0);
+    new_game();
+    game.p.cleared = STORY_KEEPERS;
+    game.p.room = SHOAL;
+    game.p.x = 100;
+    game.p.y = 105;
+    game.redraw = FULL;
+    paint();
+
+    /* Distinct theme: pale floor on an empty tile, lilac seams on
+       the exposed edges. */
+    assert(box_count(FOAM, 97, 105, 110, 118) > 50);
+    assert(box_count(DEEP, 0, 23, 320, 37) > 800);
+    assert(box_count(LILAC, 30, 38, 32, 204) > 200);
+    assert(box_count(SUN, 32, 39, 288, 40) > 200);
+
+    /* Scenery from the existing primitives: framed water with the
+       sea fill and the surf line on its own tiles. */
+    assert(box_count(NIGHT, 32, 136, 80, 138) > 40);
+    assert(box_count(SEA, 34, 140, 77, 196) > 500);
+    assert(box_count(SURF, 34, 197, 77, 200) > 30);
+
+    /* The board sign stands on its tile; the warden's appended
+       shore-bird portrait stands on hers, in gold light. */
+    assert(box_count(FOAM, 113, 73, 126, 86) < 190);
+    assert(box_count(IVORY, 193, 104, 206, 117) > 25);
+    assert(box_count(GOLD, 194, 107, 195, 108) > 0);
+    assert(box_count(PEACH, 199, 97, 202, 100) > 0);
+
+    /* Header name, footer objective, and the west door's open
+       colour from inside the shoal. */
+    assert(box_count(IVORY, 22, 8, 110, 17) > 25);
+    assert(box_count(IVORY, 60, 225, 277, 234) > 25);
+    assert(box_count(MINT, 16, 104, 32, 136) > 40);
+
+    /* The six-light field row: Morrow's dot present, clear of the
+       health meter. */
+    assert(box_count(DENIM, 177, 9, 182, 14) > 8);
+    assert(box_count(DENIM, 182, 9, 184, 14) == 0);
+
+    /* No idle redraw. */
+    unsigned frames = count;
+    press(0);
+    assert(count == frames);
+
+    /* Walk out west into Bell Crown; the crossing is free from
+       inside the shoal. */
+    game.p.x = 10;
+    game.p.y = 80;
+    game.facing = WEST;
+    game.redraw = FULL;
+    paint();
+    for (int i = 0; i < 8 && game.p.room == SHOAL; ++i)
+        press(LEFT);
+    assert(game.p.room == CROWN);
+    paint();
+
+    /* The crown landing shows its open colour with Vesper resolved,
+       the lock colour without, and refuses the crossing while shut. */
+    assert(box_count(MINT, 288, 104, 304, 106) > 10);
+    game.p.cleared = (uint8_t)(STORY_KEEPERS & ~BIT(VESPER));
+    game.redraw = FULL;
+    paint();
+    assert(box_count(PEACH, 288, 104, 304, 106) > 10);
+    assert(box_count(PEACH, 291, 115, 302, 125) > 15);
+    for (int i = 0; i < 6 && game.p.room == CROWN; ++i)
+        press(RIGHT);
+    assert(game.p.room == CROWN);
+    game.p.cleared = STORY_KEEPERS;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(MINT, 288, 104, 304, 106) > 10);
+    for (int i = 0; i < 16 && game.p.room == CROWN; ++i)
+        press(RIGHT);
+    assert(game.p.room == SHOAL);
+    paint();
+
+    /* A checkpoint loaded at the shoal paints exactly this room:
+       the validator's accepted state is the renderer's state. */
+    game.p.cleared = ALL_KEEPERS;
+    game.p.x = 100;
+    game.p.y = 105;
+    game.redraw = FULL;
+    paint();
+
+    /* The battle header names the optional keeper and shows her
+       appended portrait inside the shared frame. */
+    battle_start(MORROW);
+    paint();
+    assert(box_count(IVORY, 10, 8, 60, 17) > 25);
+    assert(box_count(IVORY, 140, 35, 180, 74) > 50);
+    assert(box_count(GOLD, 142, 46, 145, 49) > 0);
+    compare();
+    puts("ok: shoal theme, water, board, warden portrait, HUD dot, doors both ways, battle header");
+}
+
 int main(void) {
     assets();
     counter();
@@ -1327,6 +1516,8 @@ int main(void) {
     gallery_view();
     atlas_view();
     journal_view();
+    shoal_map_journal();
+    shoal_view();
     echoes_view();
     tide_options_view();
     charm_view();

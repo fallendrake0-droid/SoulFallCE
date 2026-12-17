@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include "game.h"
 #include "world.h"
+#include "art.h"
 
 #define PATCH(k,x,y,w,h) { k, ((y) << 4) | (x), ((h) << 4) | (w) }
 #define AT(k,x,y) PATCH(k,x,y,1,1)
@@ -46,24 +47,51 @@ static const Stamp stair[] = {
     AT(BOARD,4,4), AT(CACHE,12,4), AT(KEEPER,8,3), END
 };
 static const Stamp crown[] = {
-    PATCH(WATER,0,0,3,10), PATCH(WATER,13,0,3,10),
+    /* The east water splits around a dry landing (y64..95) so the
+       Phase 12 Glass Shoal doorway at (248, 69..91) is walkable; the
+       bell, keeper and every other Crown feature keep their places. */
+    PATCH(WATER,0,0,3,10), PATCH(WATER,13,0,3,4), PATCH(WATER,13,6,3,4),
     PATCH(CRYSTALS,3,0,2,2), PATCH(CRYSTALS,11,0,2,2),
     AT(COLUMN,5,3), AT(COLUMN,10,3), AT(COLUMN,5,7), AT(COLUMN,10,7),
     AT(BELL,7,1), AT(KEEPER,8,5), END
 };
-
-const Room rooms[ROOM_COUNT] = {
-    /*                               West    East    North   South */
-    {"Wreck Beach", beach,       {SEALED, LOCKS,  SEALED, SEALED}, KEEPERS},
-    {"Salt Locks",  locks,       {BEACH,  QUAY,   SEALED, SEALED}, CLACK},
-    {"Lamplow",     quay,        {LOCKS,  GROTTO, STAIR,  WOOD},   KEEPERS},
-    {"Bellwood",    wood,        {SEALED, SEALED, QUAY,   SEALED}, BRIAR},
-    {"Ink Grotto",  grotto,      {QUAY,   SEALED, SEALED, SEALED}, NIB},
-    {"Wind Stair",  stair,       {SEALED, SEALED, CROWN,  QUAY},   GALE},
-    {"Bell Crown",  crown,       {SEALED, SEALED, SEALED, STAIR},  VESPER}
+/* Glass Shoal (Phase 12): a pale shore beyond Crown's east landing.
+   The west doorway band (tiles 0,4 and 0,5) stays clear for the entry
+   spawn at (8,80); the centre is open floor around the keeper and the
+   sign, with three shallow glass pools and crystal outcrops. */
+static const Stamp shoal[] = {
+    PATCH(CRYSTALS,0,0,3,2), PATCH(CRYSTALS,12,0,3,2),
+    PATCH(ROCK,5,0,2,1), PATCH(WATER,0,6,3,4),
+    PATCH(WATER,6,7,4,3), PATCH(WATER,13,6,3,4),
+    AT(ROCK,2,4), AT(ROCK,12,6), AT(CRYSTALS,8,1),
+    AT(BOARD,5,2), AT(KEEPER,10,4), END
 };
 
-const char *const keeper_names[] = {"Clack", "Briar", "Nib", "Gale", "Vesper"};
+const Room rooms[ROOM_COUNT] = {
+    /*                               West     East    North   South */
+    {"Wreck Beach", beach,       {SEALED, LOCKS,   SEALED, SEALED}, KEEPERS},
+    {"Salt Locks",  locks,       {BEACH,  QUAY,    SEALED, SEALED}, CLACK},
+    {"Lamplow",     quay,        {LOCKS,  GROTTO,  STAIR,  WOOD},   KEEPERS},
+    {"Bellwood",    wood,        {SEALED, SEALED,  QUAY,   SEALED}, BRIAR},
+    {"Ink Grotto",  grotto,      {QUAY,   SEALED,  SEALED, SEALED}, NIB},
+    {"Wind Stair",  stair,       {SEALED, SEALED,  CROWN,  QUAY},   GALE},
+    {"Bell Crown",  crown,       {SEALED, SHOAL,   SEALED, STAIR},  VESPER},
+    {"Glass Shoal", shoal,       {CROWN,  SEALED,  SEALED, SEALED}, MORROW}
+};
+
+const char *const keeper_names[] = {"Clack", "Briar", "Nib", "Gale", "Vesper", "Morrow"};
+
+/* One bounded portrait per keeper: the five original contiguous ids
+   plus Morrow's appended sprite. Invalid ids read as the neutral
+   stone, so no caller can ever index out of range. */
+static const uint8_t keeper_portraits[KEEPERS] = {
+    CRAB, DEER, SQUID, HERON, DRAGON, GLASSBIRD
+};
+_Static_assert(sizeof keeper_portraits == KEEPERS, "One portrait per keeper");
+
+uint8_t keeper_sprite(uint8_t keeper) {
+    return keeper < KEEPERS ? keeper_portraits[keeper] : STONE;
+}
 const char *const item_names[] = {"Brine bun  +9", "Glow tea  +18"};
 /* Row width is 177 px inside the pause box; Tideglass abbreviates the
    effect words so the label stays inside its box at font scale 1. */
@@ -104,14 +132,17 @@ bool charm_unlocked(const Player *player, uint8_t charm) {
     return (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS;
 }
 
-/* The secret sixth ending (Phase 11). All five, and nothing else:
-   every keeper spared, every memory and every cache recorded, the
-   letter delivered, the chime at three. Difficulty, charms, HP and
-   inventory are deliberately absent, so DAYBREAK is reachable from
-   any playthrough that did the work. NULL means no player, so no. */
+/* The secret sixth ending (Phase 11, unchanged in Phase 12). All five
+   story conditions, and nothing else: every one of the original five
+   story keepers spared (STORY_KEEPERS — the optional Morrow bit is
+   masked away), every memory and every cache recorded, the letter
+   delivered, the chime at three. Difficulty, charms, HP, inventory and
+   the shoal are deliberately absent, so DAYBREAK is reachable from any
+   playthrough that did the work, with Morrow unresolved, defeated or
+   spared. NULL means no player, so no. */
 bool daybreak_ready(const Player *player) {
     return player != NULL &&
-           player->spared == ALL_KEEPERS &&
+           (player->spared & STORY_KEEPERS) == STORY_KEEPERS &&
            (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
            (player->progress & CACHE_ROOMS) == CACHE_ROOMS &&
            player->letter == DELIVERED &&
@@ -156,7 +187,10 @@ bool world_exit_locked(uint8_t room, uint8_t dir, const Player *p) {
     uint8_t done = p->cleared;
     return (dir == EAST && room == LOCKS && !(done & BIT(CLACK))) ||
            (dir == NORTH && ((room == QUAY && (done & BRANCHES) != BRANCHES) ||
-                             (room == STAIR && !(done & BIT(GALE)))));
+                             (room == STAIR && !(done & BIT(GALE))))) ||
+           /* Phase 12: Crown's east landing opens only once Vesper is
+              resolved (defeated or spared — either sets the bit). */
+           (dir == EAST && room == CROWN && !(done & BIT(VESPER)));
 }
 
 bool locked(uint8_t dir) {
@@ -170,7 +204,7 @@ static const uint8_t atlas_nodes[ROOM_COUNT][2] = {
     /* BEACH */ {66, 122},  /* LOCKS */ {114, 122},
     /* QUAY  */ {162, 122}, /* WOOD  */ {162, 158},
     /* GROTTO*/ {210, 122}, /* STAIR */ {162, 96},
-    /* CROWN */ {162, 70}
+    /* CROWN */ {162, 70},  /* SHOAL */ {210, 70}
 };
 _Static_assert(sizeof atlas_nodes == ROOM_COUNT * 2, "One node per room");
 
@@ -318,6 +352,9 @@ const char *objective(void) {
         return game.p.cleared & BIT(BRIAR) ? "North to town" : "Wake Briar";
     case GROTTO: return game.p.cleared & BIT(NIB) ? "West to town" : "Find Nib";
     case STAIR: return locked(NORTH) ? "Meet Gale" : "Climb north";
+    /* The optional shoal objective never replaces a main-story one. */
+    case SHOAL: return game.p.cleared & BIT(MORROW) ? "West to Bell Crown"
+                                                    : "Meet Morrow";
     default: return game.p.cleared & BIT(VESPER) ? "Touch the Bell" : "Face Vesper";
     }
 }

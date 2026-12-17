@@ -15,19 +15,27 @@ in 8.2 live in the checkpoint, not here).
 happened". Your save, your inventory and your keepers are untouched by
 everything below, and losing the archive never costs you progress.
 
+**Phase 12 note — endings read five story keepers.** Version 12.2 adds
+Morrow as an *optional* sixth keeper; every rule below (and the archive
+itself) evaluates `cleared`/`spared` through `STORY_KEEPERS` — bits
+0..4, Clack through Vesper. Morrow's bit can be set or unset without
+moving any ending decision, `daybreak_ready`'s five conditions are
+untouched, and the archive stays six bits (`ARCHIVE_VALID_MASK` `0x3f`)
+with no Morrow bit to write.
+
 ## Unlock rules
 
 - Finishing a run records its ending **at the final Tide Bell choice**,
   before the ending screen appears: the row you pick on that choice
   decides the ending, and the bit is written to storage first. The
   decision order (11.2) is: **Stay always gives `WATCH`**; otherwise,
-  when all five preconditions of the sixth ending hold (every keeper
-  spared, all three memory Echoes, all four caches, the letter
+  when all five preconditions of the sixth ending hold (every story
+  keeper spared, all three memory Echoes, all four caches, the letter
   delivered and the chimes at three — see [DAYBREAK.md](DAYBREAK.md)),
   **`DAYBREAK`**; otherwise all three memory echoes held **and** every
-  keeper spared gives **`REMEMBRANCE`**; otherwise all five spared
-  gives `CHORUS`; none spared gives `SILENCE`; the remainder gives
-  `ECHO`. The original four conditions are untouched — a peaceful run
+  story keeper spared gives **`REMEMBRANCE`**; otherwise all five
+  story keepers spared gives `CHORUS`; none spared gives `SILENCE`; the
+  remainder gives `ECHO`. The original four conditions are untouched — a peaceful run
   with no echoes still ends in CHORUS, and REMEMBRANCE stays reachable
   by missing any single DAYBREAK condition.
 - Each ending has one bit: `CHORUS` = bit 0, `ECHO` = bit 1,

@@ -154,7 +154,7 @@ its valid mask:
    north fountain — **Lantern**.
 3. From the quay, enter the Ink Grotto; the glyph is past the
    crystal shelf — **Dawn**.
-4. Spare all five keepers and ring the Tide Bell: with all three
+4. Spare all five story keepers and ring the Tide Bell: with all three
    echoes held, the *Ring bell* choice plays **REMEMBRANCE**; *Stay*
    still watches, and any missing echo (or a non-peaceful route)
    resolves exactly as in 7.2.

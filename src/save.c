@@ -66,6 +66,14 @@ static bool valid(const Player *p) {
     if ((done & BRANCHES) != BRANCHES &&
         (p->room >= STAIR || (done & BIT(GALE)) || (p->progress & BIT(STAIR)))) return false;
     if (!(done & BIT(GALE)) && (p->room == CROWN || (done & BIT(VESPER)))) return false;
+    /* Phase 12: Glass Shoal and Morrow are reachable only after Vesper
+       is resolved. The room rule rejects a shoal checkpoint and the
+       keeper rule rejects Morrow's bit (defeated or spared) before
+       Vesper; old binaries reject both on their own bounds checks
+       (room 7 >= their ROOM_COUNT, bit 5 outside their ALL_KEEPERS). */
+    if (!(done & BIT(VESPER)) &&
+        (p->room == SHOAL || (done & BIT(MORROW)) || (p->spared & BIT(MORROW))))
+        return false;
     return true;
 }
 

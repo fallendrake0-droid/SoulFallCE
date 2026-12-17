@@ -4,9 +4,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum RoomId { BEACH, LOCKS, QUAY, WOOD, GROTTO, STAIR, CROWN, ROOM_COUNT, SEALED = 255 };
+/* The original seven room ids keep their 1.0 meanings; Glass Shoal
+   (Phase 12) is appended before ROOM_COUNT as the eighth room. */
+enum RoomId { BEACH, LOCKS, QUAY, WOOD, GROTTO, STAIR, CROWN, SHOAL, ROOM_COUNT, SEALED = 255 };
 enum Direction { WEST, EAST, NORTH, SOUTH };
-enum Keeper { CLACK, BRIAR, NIB, GALE, VESPER, KEEPERS };
+/* The five story keepers keep their 1.0 ids; Morrow (Phase 12) is the
+   optional sixth entry appended before KEEPERS. KEEPERS itself stays
+   the "no keeper" sentinel used by keeper-less rooms. */
+enum Keeper { CLACK, BRIAR, NIB, GALE, VESPER, MORROW, KEEPERS };
 enum Tile {
     EMPTY, ROCK, TREES, CRYSTALS, WATER, HOUSE, COLUMN,
     BOARD, PIP, FEN, SPRING, CACHE, RAIN, BUDDING, FLOWER,
@@ -20,6 +25,12 @@ enum Letter { UNSENT, CARRIED, DELIVERED };
 enum Item { BUN, TEA, ITEMS };
 
 #define BIT(n) (1u << (n))
+/* Two explicit keeper masks (Phase 12). STORY_KEEPERS is the original
+   five story keepers (bits 0..4, value 0x1f) and gates every ending
+   rule exactly as before; ALL_KEEPERS is all six entries (0..5, value
+   0x3f) for validation and the six-lights HUD. Morrow is optional, so
+   no ending may ever test against ALL_KEEPERS. */
+#define STORY_KEEPERS (BIT(VESPER + 1) - 1)
 #define ALL_KEEPERS (BIT(KEEPERS) - 1)
 #define BRANCHES (BIT(BRIAR) | BIT(NIB))
 #define CACHE_ROOMS (BIT(BEACH) | BIT(LOCKS) | BIT(GROTTO) | BIT(STAIR))
@@ -58,6 +69,10 @@ extern const Room rooms[ROOM_COUNT];
 extern const char *const item_names[ITEMS];
 extern const char *const charms[CHARM_COUNT];
 extern const char *const keeper_names[KEEPERS];
+/* The single portrait mapping: the five original contiguous keeper
+   sprites (CRAB..DRAGON) plus Morrow's appended sprite. Invalid ids
+   fail safely to the neutral stone and never index an array. */
+uint8_t keeper_sprite(uint8_t keeper);
 uint8_t count_bits(uint8_t bits);
 uint8_t max_hp(const Player *p);
 void heal(uint8_t amount);

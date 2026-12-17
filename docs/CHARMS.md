@@ -1,6 +1,6 @@
 # Charms
 
-Version 11.2 of SoulFallCE equips one charm at a time from the pause
+Version 12.2 of SoulFallCE equips one charm at a time from the pause
 menu's fourth row. The first three charms are unchanged from every
 earlier release; **Tideglass** is the fourth, added in Phase 10 as the
 reward for finding all three memory Echoes. Nothing here changes a
@@ -127,16 +127,16 @@ moved from `LENS + 1` to `CHARM_COUNT` because 3 became a valid charm).
 - The record is still 18 bytes, `Player` is still 12 bytes, `charm` is
   still byte 11, `SAVE_VERSION` is still 1, and the AppVar names are
   still `SFCEVA` / `SFCEVB`. No migration exists because none is needed.
-- Version 11.2 loads every checkpoint written by 1.0 through 10.2
-  (charm values 0–2) byte-for-byte unchanged, verified with handcrafted
+- Version 12.2 loads every checkpoint written by 1.0 through 11.2
+  (charm values 0–3) byte-for-byte unchanged, verified with handcrafted
   old records, not only with files the new binary wrote.
-- Version 11.2 can save charm value 3, but only when all three Echo
+- Version 12.2 can save charm value 3, but only when all three Echo
   bits are present; a record claiming Tideglass without them is
   rejected as damaged on read, and the same rule refuses the write.
 - **A 9.2 or older binary rejects a checkpoint containing charm value
   3.** This is a one-way compatibility extension: newer saves with
   Tideglass do not load on older binaries. Older saves always load on
-  11.2. There is no downgrade path and no save-version increment.
+  12.2. There is no downgrade path and no save-version increment.
 - The ending archive (`SFCETA` / `SFCETB`, seven bytes, six bits since
   11.2) is never opened or modified by any charm operation.
 
@@ -166,7 +166,9 @@ Host tests (AddressSanitizer + UndefinedBehaviorSanitizer) cover:
 Together with the untouched Phase 8/9 groups this is **45 groups and
 2,546 cold paints**; the 11.2 suite keeps every one of them and adds
 the four Phase 11 Daybreak groups — **49 groups and 2,586 cold
-paints** ([DAYBREAK.md](DAYBREAK.md)).
+paints** ([DAYBREAK.md](DAYBREAK.md)); the 12.2 suite keeps every one
+of them and adds the six Phase 12 Glass Shoal groups — **55 groups and
+2,651 cold paints** ([SHOAL.md](SHOAL.md)).
 
 ## What has not been verified
 

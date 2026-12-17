@@ -2,11 +2,12 @@
 
 **Phase 7** adds a read-only **Field Journal** to the pause → map route;
 **Phase 8** keeps the route and every Phase 7 guarantee and adds a compact
-**Echoes** block. It summarises the live adventure — current room and
-objective, Pip's letter, the Bellwood chimes, the four treasure caches,
-the three memory echoes, the two charms, the pack, HP and all five
-keepers — straight from the twelve-byte `Player` and the world tables.
-Nothing about the seven-room world, the six endings, the ending
+**Echoes** block; **Phase 12** keeps every field and tightens the keeper
+column to six one-line rows. It summarises the live adventure — current
+room and objective, Pip's letter, the Bellwood chimes, the four treasure
+caches, the three memory echoes, the two charms, the pack, HP and all
+six keepers — straight from the twelve-byte `Player` and the world
+tables. Nothing about the eight-room world, the six endings, the ending
 archive, the checkpoints, the battle system, the movement or the world
 map changes.
 
@@ -56,17 +57,24 @@ game.
 | Pack | `player.stock[BUN]`, `player.stock[TEA]` | live Brine bun and Glow tea counts |
 | HP | `player.hp`, `max_hp()` | current and maximum, from the same `max_hp()` the battle HUD uses |
 
-**Right column.** All five keepers, each with its authoritative state
-derived from the `cleared` and `spared` bitmasks:
+**Right column (Phase 12 layout).** All six keepers — Clack, Briar,
+Nib, Gale, Vesper and the optional Morrow — each on **one compact
+line**: the name at the left of the column (x196) and the state word
+right-aligned to x280 with `gfx_GetStringWidth()`, so long names and
+long words can never collide. The rows sit at y78, 89, 100, 111, 122
+and 133 (11-pixel pitch, last row ending at y141), leaving the Echoes
+block at y158 exactly where it was. The state derives from the same
+`cleared` and `spared` bitmasks as before:
 
-| Player flags | Journal |
-| --- | --- |
-| not in `cleared` | **Unresolved** (wine) |
-| in `cleared`, not in `spared` | **Defeated** (gold) |
-| in `spared` | **Spared** (mint) |
+| Player flags | Journal word | Colour |
+| --- | --- | --- |
+| not in `cleared` | **Open** | wine |
+| in `cleared`, not in `spared` | **Down** | gold |
+| in `spared` | **Free** | mint |
 
 A spared keeper is also cleared, so the spared test is applied first.
-There is no fourth state and no duplicate copy of any flag.
+There is no fourth state and no duplicate copy of any flag; an
+out-of-range keeper id draws no state at all.
 
 **Echoes (Phase 8).** Below the keeper statuses, a compact block fills
 the quiet band at y158..192 on the right-hand side (x196..281):
@@ -163,13 +171,19 @@ UndefinedBehaviorSanitizer) ran **34 groups** at Phase 8: all 30 from Phase 7 pl
   the map footer's new control, the heading, room, objective, exact
   letter words across all three states, all four chime values, all 16
   cache found/missing layouts, charm unlock and equipped states, live
-  pack and HP, all five keeper names and states in wine/gold/mint,
+  pack and HP, all six keeper names and states in wine/gold/mint on
+  their one-line rows (name left, word right-aligned to x280),
   **all eight echo-flag combinations with the exact `0/3 … 3/3` count
   and per-fragment found/missing words while the cache total stays
   `4/4`**, column-gutter and panel-boundary probes, the quiet band
   under the echo block, an idle frame that draws nothing, a
   byte-identical map after the round trip, and cold-repaint equality
   for every frame through `compare()`.
+
+**Phase 12:** the suite now runs **55 groups** (2,651 cold paints);
+every Phase 11 group above is preserved and `shoal_map_journal` adds
+the six-row right column with Morrow's row in all three states, the
+name/state non-overlap probe and the Echoes block still below.
 
 GCC's static analyzer is also run at `-O1` and `-O2`, and the native
 release/debug builds must pass `tools/verify.py`.

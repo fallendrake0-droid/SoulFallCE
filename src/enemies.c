@@ -57,5 +57,25 @@ const Enemy enemies[KEEPERS] = {
         "Vesper lets go of the bell rope.",
         "Starlight drains out of the tower.",
         "Whatever you choose, little light,\nI will remember the boats."
+    },
+    /* Phase 12: Morrow, the optional Shoal Warden beyond Bell Crown.
+       Order 0b010 = the correct ACT rows are Trace, Share light,
+       Trace. The steps and text reuse the existing three-step ACT
+       structure; hp sits just under Vesper's for a late optional
+       fight, and the dodge patterns are existing ones. */
+    [MORROW] = {
+        44, 5, 3, 2,
+        "Two glass pools. One shore.",
+        {"Trace pool", "Share light"},
+        {"Put a finger to the glass pool.",
+         "The pool keeps the trace. Share light.",
+         "Morrow holds your light. Trace again."},
+        {"Morrow leans over the traced line.",
+         "Your light stays in the glass.",
+         "Morrow writes a name in the water."},
+        "The glass clouds where you touched.",
+        "Morrow closes the pools like books.",
+        "The glass bird breaks into ripples.",
+        "The pools remember your light."
     }
 };

@@ -446,7 +446,26 @@ static const char *const pixels[] = {
         "AMA.ADTGTDAA.AJA"
         ".A.ACEFTFECA..A."
         ".AABAAAAAAAABA.."
-        "..AA.......AA..."
+        "..AA.......AA...",
+    /* Phase 12: Morrow, a shore-bird of translucent glass with two
+       distinctive crest feathers (mint plumes over an ivory body). */
+    [GLASSBIRD] = SIZE16
+        "................"
+        ".........A...A.."
+        "........ATA.ATA."
+        "........ATA.ATA."
+        "....AAHHHAAAAA.."
+        "..JAAHHAHHHAA..."
+        ".AJHHHHAHHHHA..."
+        "..AHHHHHHHHHHA.."
+        ".AHGGGGGGGHHHHA."
+        ".AHGGGGGGGHHHHA."
+        ".AHGGGGGGGHHHAA."
+        "..AHHHHHHHHHAA.."
+        "...AAHHHHHHAA..."
+        "....Z.....Z....."
+        "....Z.....Z....."
+        "..ZZZ...ZZZ....."
 };
 
 _Static_assert(sizeof pixels / sizeof pixels[0] == ART_COUNT, "Missing art");

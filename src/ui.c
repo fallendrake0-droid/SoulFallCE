@@ -419,8 +419,10 @@ void draw_ending(void) {
     }
     if (archived) text(184, 171, LILAC, "From the archive");
     else {
+        /* Only the five story keepers count as voices: the optional
+           Morrow spare (Phase 12) never changes this line. */
         text(184, 171, LILAC, "Voices: ");
-        gfx_PrintUInt(count_bits(game.p.spared), 1);
+        gfx_PrintUInt(count_bits((uint8_t)(game.p.spared & STORY_KEEPERS)), 1);
         gfx_PrintString(" / 5");
     }
     footer(game.end_origin == END_GALLERY ? "THE END      2nd: gallery"
@@ -507,7 +509,8 @@ void draw_pause(Menu *old) {
    objective. Drawn once when the scene opens (redraw == FULL); the scene
    is read-only, so no later frame repaints it. */
 static const char *const atlas_labels[ROOM_COUNT] = {
-    "Beach", "Locks", "Lamplow", "Bellwood", "Grotto", "Stair", "Crown"
+    "Beach", "Locks", "Lamplow", "Bellwood", "Grotto", "Stair", "Crown",
+    "Shoal"
 };
 _Static_assert(sizeof atlas_labels / sizeof atlas_labels[0] == ROOM_COUNT,
                "One short label per room");
@@ -571,9 +574,17 @@ void draw_journal(void) {
     static const char *const letters[] = {"Not carried", "Carried", "Delivered"};
     static const char *const chimes[] = {"0/3", "1/3", "2/3", "3/3"};
     static const char *const totals[] = {"0/4", "1/4", "2/4", "3/4", "4/4"};
-    static const char *const kstates[] = {"", "Unresolved", "Defeated", "Spared"};
+    /* Phase 12: six keepers on ONE compact line each. A full
+       "Unresolved" (80 px at font scale 1) cannot sit beside the
+       longest name (Morrow ends at x244), so the states read Open,
+       Down and Free - right-aligned to x280 with gfx_GetStringWidth,
+       never overlapping the name and never reaching the border. The
+       rows (pitch 11) end at y141, clear of Echoes at y158. */
+    static const char *const kstates[] = {"", "Open", "Down", "Free"};
     static const uint8_t kcolors[] = {IVORY, WINE, GOLD, MINT};
-    static const uint8_t krows[KEEPERS] = {78, 94, 110, 126, 142};
+    static const uint8_t krows[KEEPERS] = {78, 89, 100, 111, 122, 133};
+    _Static_assert(sizeof krows / sizeof krows[0] == KEEPERS,
+                   "One compact row per keeper");
     night_sky();
     heading(15, "FIELD JOURNAL");
     border(36, 44, 248, 159, 3, DENIM);
@@ -631,13 +642,18 @@ void draw_journal(void) {
     gfx_PrintString("/");
     gfx_PrintUInt(max_hp(&game.p), 1);
 
-    /* Right column: each keeper with its authoritative state. A spared
-       keeper is also cleared, so journal_keeper_state puts spared first. */
+    /* Right column: each keeper on one line - name at the left of the
+       column, its authoritative state right-aligned on the same line.
+       A spared keeper is also cleared, so journal_keeper_state puts
+       spared first; JOURNAL_UNKNOWN draws no state at all. */
     for (uint8_t k = 0; k < KEEPERS; ++k) {
         uint8_t state = journal_keeper_state(&game.p, k);
         text(196, krows[k], IVORY, keeper_names[k]);
-        if (state != JOURNAL_UNKNOWN)
-            text(200, (uint8_t)(krows[k] + 8), kcolors[state], kstates[state]);
+        if (state != JOURNAL_UNKNOWN) {
+            const char *label = kstates[state];
+            text(280 - (int)gfx_GetStringWidth(label), krows[k],
+                 kcolors[state], label);
+        }
     }
 
     /* Phase 8: the three echoes, a compact block below the keeper

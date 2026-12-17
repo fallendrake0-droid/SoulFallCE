@@ -123,7 +123,7 @@ static void portrait(const Battle *b) {
     gfx_FillCircle_NoClip(160, 55, 28);
     rect(110, 81, 100, 3, DENIM);
     rect(125, 84, 70, 2, BLUE);
-    sprite(CRAB + b->id, 136, 31, 3);
+    sprite(keeper_sprite(b->id), 136, 31, 3);
     star(109, 46, SUN);
     star(213, 66, SUN);
 }

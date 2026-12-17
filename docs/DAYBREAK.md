@@ -27,7 +27,7 @@ the archive all compare against it, never against `REMEMBRANCE`.
 DAYBREAK fires only when **every one** of these holds at the moment the
 final Tide Bell decision is answered with *Ring bell*:
 
-1. `game.p.spared == ALL_KEEPERS` — all five keepers spared;
+1. `(game.p.spared & STORY_KEEPERS) == STORY_KEEPERS` — all five story keepers spared (the optional Morrow bit is never read);
 2. `(game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS` — all three
    memory Echoes collected (Keel, Lantern, Dawn);
 3. `(game.p.progress & CACHE_ROOMS) == CACHE_ROOMS` — all four
@@ -47,14 +47,21 @@ every charm equipped.
 **Not required:** Tideglass (or any charm) equipped, any HP threshold,
 any inventory amount, any difficulty, any particular collection order.
 
+**Not required (Phase 12):** **Morrow** — the optional sixth keeper in
+Glass Shoal — is not one of the five conditions and is never read by
+`daybreak_ready()`. The helper still tests `spared & STORY_KEEPERS`
+(bits 0..4 only): sparing or defeating Morrow changes nothing here,
+and `daybreak_rules` / `story_ending_compat` prove DAYBREAK fires with
+Morrow unmet and that a Morrow-only state rings no Daybreak.
+
 ## Final-choice priority (exact)
 
 | Order | Condition | Ending |
 |-------|-----------|--------|
 | 1 | *Stay* chosen (the right-hand option) | `WATCH` — always, unconditionally |
 | 2 | all five preconditions above | `DAYBREAK` |
-| 3 | all three Echoes **and** all five keepers spared | `REMEMBRANCE` |
-| 4 | all five keepers spared | `CHORUS` |
+| 3 | all three Echoes **and** all five story keepers spared | `REMEMBRANCE` |
+| 4 | all five story keepers spared | `CHORUS` |
 | 5 | no keeper spared | `SILENCE` |
 | 6 | otherwise | `ECHO` |
 
@@ -114,9 +121,11 @@ any inventory amount, any difficulty, any particular collection order.
   caption line differs (`Voices: n / 5` live, `From the archive` when
   opened from the gallery).
 
-## Tests (49 groups, 2,586 cold paints)
+## Tests (55 groups, 2,651 cold paints)
 
-All 45 Phase 10 groups are preserved; four groups were added:
+All 45 Phase 10 groups were preserved; four groups were added below
+(Phase 12 later grew the suite to 55 groups and 2,651 cold paints —
+see [SHOAL.md](SHOAL.md)):
 
 - **`daybreak_rules`** — the full decision matrix through the real
   TALK interaction (all five → DAYBREAK, Stay → WATCH, each single

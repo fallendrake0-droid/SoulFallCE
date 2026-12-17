@@ -213,6 +213,122 @@ void test_save(void) {
     puts("ok: save round trips, damaged fields, interrupted writes, recovery, serial wrap");
 }
 
+/* Phase 12: Glass Shoal in the checkpoint record - the validator's
+   new gates, the unchanged 18-byte format, and one-way compatibility:
+   every record layout an 11.2 binary accepted still validates here,
+   while a shoal record is exactly what old bounds reject. */
+void shoal_save(void) {
+    Player p, copy;
+    static const uint8_t initial[] = {
+        'S', 'F', 1, 0, 0, 40, 80, 20, 2, 1, 0, 0, 0, 0, 0, 0, 0xc8, 0xbc
+    };
+    memset(vars, 0, sizeof vars); /* a clean pair of slots */
+    new_game();
+    assert(save_load(NULL) == MISSING);
+    p = game.p;
+
+    /* The format never moved: same width, same version byte, same
+       names, same fresh-game bytes. */
+    assert(sizeof(Player) == 12 && sizeof initial == 18);
+    assert(initial[2] == 1);
+    assert(save_write(&p));
+    assert(vars[0].size == sizeof initial && !memcmp(vars[0].data, initial, sizeof initial));
+
+    /* A full six-keeper state at the shoal validates and round-trips. */
+    p.cleared = ALL_KEEPERS;
+    p.spared = 0;
+    p.tune = 3;
+    p.letter = DELIVERED;
+    p.room = SHOAL;
+    p.x = 104;
+    p.y = 104;
+    assert(save_write(&p));
+    assert(save_load(&copy) == READY && !memcmp(&p, &copy, sizeof p));
+
+    /* Keeper bits before Vesper are rejected, whether defeated or
+       spared, on a progression-valid base. */
+    p.room = BEACH;
+    p.x = 40;
+    p.y = 80;
+    p.cleared = (uint8_t)(BRANCHES | BIT(CLACK) | BIT(GALE));
+    p.spared = 0;
+    assert(save_write(&p)); /* the base itself is legal */
+    p.cleared = (uint8_t)(0x0f | BIT(MORROW));
+    assert(!save_write(&p)); /* defeated before Vesper */
+    p.spared = BIT(MORROW);
+    assert(!save_write(&p)); /* spared before Vesper */
+    p.cleared = (uint8_t)(0x0f | BIT(VESPER) | BIT(MORROW));
+    assert(save_write(&p));
+    assert(save_load(&copy) == READY && copy.spared == BIT(MORROW));
+    p.cleared = (uint8_t)(0x0f | BIT(VESPER)); /* spared implies cleared */
+    assert(!save_write(&p));
+    p.cleared = (uint8_t)(0x0f | BIT(VESPER) | BIT(MORROW));
+    p.spared = 0;
+
+    /* The room gate: no landing before Vesper; beyond the table stays
+       invalid; the sealed sentinel never validates (it never did -
+       can_stand rejects it, so no old record ever contained it). */
+    p.room = SHOAL;
+    p.x = 104;
+    p.y = 104;
+    p.cleared = (uint8_t)(0x0f);
+    assert(!save_write(&p)); /* no Vesper, no shoal checkpoint */
+    p.cleared = (uint8_t)(0x0f | BIT(VESPER));
+    assert(save_write(&p));
+    p.room = ROOM_COUNT;
+    assert(!save_write(&p));
+    p.room = SEALED;
+    assert(!save_write(&p));
+
+    /* Keeper bits 6 and 7 stay outside every accepted record. */
+    p.room = BEACH;
+    p.x = 40;
+    p.y = 80;
+    p.cleared = (uint8_t)(ALL_KEEPERS | 0x40);
+    p.spared = 0;
+    assert(!save_write(&p));
+    p.cleared = (uint8_t)(ALL_KEEPERS | 0x80);
+    assert(!save_write(&p));
+    p.cleared = ALL_KEEPERS;
+    p.spared = (uint8_t)(ALL_KEEPERS | 0x40);
+    assert(!save_write(&p));
+
+    /* One-way compatibility with 11.2: every room that old binary
+       accepted (0..6, in a fully 11.2-legal state - five story
+       keepers, all caches and memories, delivered letter, three
+       chimes) still validates and round-trips here. A shoal record
+       could never exist on 11.2 (room 7 failed its bounds), so the
+       new gates only reject states no old record contained - the
+       downgrade claim is never reversed. */
+    p.spared = STORY_KEEPERS;
+    p.cleared = STORY_KEEPERS;
+    p.progress = PROGRESS_FLAGS;
+    p.tune = 3;
+    p.letter = DELIVERED;
+    static const uint8_t old_rooms[] = {BEACH, LOCKS, QUAY, WOOD, GROTTO, STAIR, CROWN};
+    for (unsigned i = 0; i < sizeof old_rooms / sizeof old_rooms[0]; ++i) {
+        p.room = old_rooms[i];
+        bool stood = false;
+        for (int yy = 8; yy <= 152 && !stood; yy += 2)
+            for (int xx = 8; xx <= 248 && !stood; xx += 2)
+                if (can_stand(p.room, xx, yy)) {
+                    p.x = (uint8_t)xx;
+                    p.y = (uint8_t)yy;
+                    stood = true;
+                }
+        assert(stood);
+        assert(save_write(&p));
+        assert(save_load(&copy) == READY && copy.room == old_rooms[i]);
+    }
+    /* The facts old binaries relied on: Shoal is room 7, outside the
+       11.2 table, and the 12.2 table gained exactly one entry. */
+    assert(SHOAL == 7 && ROOM_COUNT == 8);
+
+    assert(!active);
+    memset(vars, 0, sizeof vars);
+    puts("ok: shoal gates both directions, unchanged format, 11.2 rooms all valid");
+}
+
 /* The ending archive: two independent AppVars, seven-byte records with
    verified writes, and every failure mode failing closed without ever
    touching the twelve-byte Player checkpoint. */
