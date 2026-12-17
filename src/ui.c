@@ -57,9 +57,9 @@ bool option(int x, uint8_t y, int w, const char *s, uint8_t row) {
     uint8_t color = IVORY;
     if (row == game.row) {
         color = INK;
-        /* One gold rule: at the gallery's 19px pitch a second row
-           would eat the next row's clear, so the bar is a single
-           line just under the selection. */
+        /* One gold rule: the bar is a single line just under the
+           selection, so it lands inside this row's pitch and never
+           reaches the next one. */
         rect(x, y + 18, w, 1, GOLD);
         gfx_VertLine_NoClip((unsigned)x, y, 18);
         gfx_VertLine_NoClip((unsigned)(x + w - 1), y, 18);
@@ -270,8 +270,8 @@ void draw_title(Menu *old) {
         rect(171, 89, 134, 2, NIGHT);
     }
     /* The Endings label is built from fixed pieces: the count comes
-       from the verified archive mask across all six ending bits, and
-       an unusable archive reads n/a rather than a misleading 0/6. */
+       from the verified archive mask across all seven ending bits, and
+       an unusable archive reads n/a rather than a misleading 0/7. */
     static char endings[12];
     for (uint8_t i = 0; i < TITLE_ROWS; ++i) {
         const char *label = i < GALLERY_ROW ? entries[i] : "";
@@ -280,7 +280,7 @@ void draw_title(Menu *old) {
             if (game.archive_status <= ARCHIVE_RECOVERED) {
                 endings[7] = (char)('0' + count_bits(game.archive_mask & ARCHIVE_VALID_MASK));
                 endings[8] = '/';
-                endings[9] = '6';
+                endings[9] = '7';
                 endings[10] = 0;
             } else memcpy(endings + 7, " n/a", 5);
             label = endings;
@@ -326,14 +326,42 @@ void draw_credits(void) {
     footer("2nd or DEL: back");
 }
 
-/* The Endings gallery: six archive rows (Phase 11), strictly read-only.
-   Locked rows stay navigable but read as dim; the notice line (always
-   cleared first, like the ending failure band) explains a locked row or
-   a broken archive. The row pitch is 19 so the sixth row ends at y176,
-   clear of the notice band at y178. */
+/* One gallery row. The gallery carries seven rows at a 17-pixel pitch
+   (Phase 14), so it gets its own 15-pixel highlight instead of the
+   shared option(): the fill and rules stay inside the row, the gold
+   bar lands at y+15 one clear pixel above the next row, and the
+   selection can never paint over its neighbour. Locked rows read as
+   dim, exactly like the shared renderer. */
+static bool gallery_option(int x, uint8_t y, int w, const char *s, uint8_t row) {
+    if (!dirty_row(row)) return false;
+    uint8_t color = IVORY;
+    if (row == game.row) {
+        color = INK;
+        rect(x + 1, y, w - 2, 15, SUN);
+        gfx_VertLine_NoClip((unsigned)x, y, 15);
+        gfx_VertLine_NoClip((unsigned)(x + w - 1), y, 15);
+        rect(x, y + 15, w, 1, GOLD);
+        rect(x + 8, y + 5, 5, 5, WINE);
+        gfx_VertLine_NoClip((unsigned)(x + 10), y + 3, 9);
+        gfx_HorizLine_NoClip((unsigned)(x + 6), y + 7, 9);
+    } else {
+        if (game.redraw != FULL) rect(x, y, w, 16, NIGHT);
+        if (!(game.archive_mask & (uint8_t)(1u << row))) color = HAZE;
+    }
+    text(x + 22, y + 4, color, s);
+    return true;
+}
+
+/* The Endings gallery: seven archive rows (Phase 14), strictly
+   read-only. Locked rows stay navigable but read as dim; the notice
+   line (always cleared first, like the ending failure band) explains a
+   locked row or a broken archive. Rows start at y54 with a 17-pixel
+   pitch, so the seventh row ends at y171 and its bar at y171 sits
+   clear of the notice band at y178 and of the frame at y196. */
 void draw_gallery(void) {
     static const char *const names[] = {
-        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE", "DAYBREAK"
+        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE", "DAYBREAK",
+        "TIDELIGHT"
     };
     _Static_assert(sizeof names / sizeof names[0] == ENDING_COUNT,
                    "One label per ending");
@@ -348,17 +376,18 @@ void draw_gallery(void) {
         frame(36, 196, 248, 2, SUN);
     }
     for (uint8_t i = 0; i < ENDING_COUNT; ++i)
-        option(60, 62 + 19 * i, 200, names[i], i);
+        gallery_option(60, (uint8_t)(54 + 17 * i), 200, names[i], i);
     footer("DEL: title    2nd: view");
-    /* The locked-row note clears below the sixth row (y178, text
-       y179): clear of the row bar at y174 and of the frame at y196. */
+    /* The locked-row note clears below the seventh row (y178, text
+       y179): clear of the row bar at y171 and of the frame at y196. */
     rect(60, 178, 200, 9, NIGHT);
     if (game.notice) center(160, 179, PEACH, game.notice);
 }
 
 void draw_ending(void) {
     static const char *const names[] = {
-        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE", "DAYBREAK"
+        "CHORUS", "ECHO", "SILENCE", "NIGHT WATCH", "REMEMBRANCE", "DAYBREAK",
+        "TIDELIGHT"
     };
     static const char *const first[] = {
         "Five voices carry your note to sea.",
@@ -366,7 +395,8 @@ void draw_ending(void) {
         "The tide parts. The sun rises.",
         "You hang your lamp in the tower.",
         "The three memories ring with the bell.",
-        "Every keeper's voice joins the morning."
+        "Every keeper's voice joins the morning.",
+        "Five keepers rest; Morrow keeps the shoal."
     };
     static const char *const last[] = {
         "The stars stay up to see the sunrise.",
@@ -374,7 +404,8 @@ void draw_ending(void) {
         "Not one voice answers the morning.",
         "One by one, the boats come home.",
         "Five spared voices answer the dawn.",
-        "The tide bell opens the day."
+        "The tide bell opens the day.",
+        "Every voice belongs to the morning."
     };
     _Static_assert(sizeof names / sizeof names[0] == ENDING_COUNT &&
                    sizeof first / sizeof first[0] == ENDING_COUNT &&
@@ -390,12 +421,39 @@ void draw_ending(void) {
     frame(169, 92, 137, 97, GOLD);
     /* Archived: the neutral original art only, never the live letter
        state. A live ending keeps the lamp art and its statistics. The
-       fifth ending is the Tide Bell with its three echoes, and the
-       sixth is the shore at sunrise: both keep the same neutral
-       composition either way, with only the caption line differing
-       between the live run and the archive. */
+       fifth ending is the Tide Bell with its three echoes, the sixth
+       is the shore at sunrise and the seventh is the shoal at peace:
+       all keep the same neutral composition either way, with only the
+       caption line differing between the live run and the archive. */
     bool archived = game.end_origin == END_GALLERY;
-    if (game.ending == DAYBREAK) {
+    if (game.ending == TIDELIGHT) {
+        /* Phase 14: Morrow's shore-bird at the centre, three glass
+           pools below, six voices gathered around, the sun rising in
+           the joined water and the bell's light reaching the shoal.
+           The same neutral composition renders live and archived;
+           only the caption line below ever differs. */
+        sprite(GLASSBIRD, 221, 100, 2);
+        rect(178, 136, 30, 10, SEA);
+        frame(178, 136, 30, 10, SURF);
+        rect(222, 136, 30, 10, SEA);
+        frame(222, 136, 30, 10, SURF);
+        rect(266, 136, 30, 10, SEA);
+        frame(266, 136, 30, 10, SURF);
+        star(193, 141, SUN);         /* light on each pool */
+        star(237, 141, SUN);
+        star(281, 141, SUN);
+        star(182, 104, GOLD);        /* the six voices gathered */
+        star(182, 128, GOLD);
+        star(294, 104, GOLD);
+        star(294, 128, GOLD);
+        star(204, 97, GOLD);
+        star(254, 97, GOLD);
+        rect(268, 98, 24, 5, SUN);   /* the sun in the glass water */
+        rect(273, 94, 14, 4, SUN);
+        rect(210, 110, 2, 24, GOLD); /* the bell's light, joining */
+        star(210, 106, GOLD);
+        center(237, 153, SUN, "Six voices to dawn.");
+    } else if (game.ending == DAYBREAK) {
         sprite(HOME, 196, 104, 2);
         rect(252, 98, 14, 22, GOLD);   /* the sun, just risen: */
         rect(247, 103, 24, 12, GOLD);  /* a plus of two bars */
@@ -419,11 +477,16 @@ void draw_ending(void) {
     }
     if (archived) text(184, 171, LILAC, "From the archive");
     else {
-        /* Only the five story keepers count as voices: the optional
-           Morrow spare (Phase 12) never changes this line. */
+        /* Only the five story keepers count as voices on the six
+           older endings: the optional Morrow spare (Phase 12) never
+           changes their line. Tidelight itself requires Morrow, so
+           its live line reads six of six - and an archived view
+           still shows only the neutral note, never a counter. */
         text(184, 171, LILAC, "Voices: ");
-        gfx_PrintUInt(count_bits((uint8_t)(game.p.spared & STORY_KEEPERS)), 1);
-        gfx_PrintString(" / 5");
+        gfx_PrintUInt(count_bits((uint8_t)(game.p.spared &
+                     (game.ending == TIDELIGHT ? STORY_KEEPERS | BIT(MORROW)
+                                               : STORY_KEEPERS))), 1);
+        gfx_PrintString(game.ending == TIDELIGHT ? " / 6" : " / 5");
     }
     footer(game.end_origin == END_GALLERY ? "THE END      2nd: gallery"
                                           : "THE END      2nd: title");

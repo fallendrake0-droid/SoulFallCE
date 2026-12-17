@@ -12,6 +12,7 @@ void test_archive(void);
 void test_engine(void);
 void shoal_save(void);
 void resonance_save(void);
+void tidelight_archive(void);
 
 static void step(uint8_t keys) {
     static Input input;
@@ -112,6 +113,8 @@ static void gallery_test(void) {
     tap(DOWN);
     assert(game.row == 5); /* Phase 11: the sixth ending row */
     tap(DOWN);
+    assert(game.row == 6); /* Phase 14: the seventh ending row */
+    tap(DOWN);
     assert(game.row == 0); /* wraps within the gallery */
     tap(BACK);
     assert(game.scene == TITLE && game.row == GALLERY_ROW);
@@ -182,8 +185,8 @@ static void gallery_test(void) {
     tap(BACK);
     assert(game.scene == TITLE);
 
-    /* An invalid gallery cursor fails closed: the gallery has six
-       rows (0..5) since Phase 11, so ENDING_COUNT is the first
+    /* An invalid gallery cursor fails closed: the gallery has seven
+       rows (0..6) since Phase 14, so ENDING_COUNT is the first
        impossible cursor. */
     game.scene = GALLERY;
     game.row = ENDING_COUNT;
@@ -192,7 +195,7 @@ static void gallery_test(void) {
     assert(!game_step(&quiet)); /* invalid cursor fails closed */
     assert(game.scene == EXIT);
 
-    /* An invalid ending id is rejected before any view. Ids 0..5 all
+    /* An invalid ending id is rejected before any view. Ids 0..6 all
        belong to an ending, so ENDING_COUNT is the first impossible
        one. */
     game.scene = ENDING;
@@ -1857,8 +1860,14 @@ static uint8_t ring_state(bool stay) {
     tap(OK);
     assert(game.scene == ENDING && game.end_origin == END_LIVE);
     assert(game.end_stored && (game.archive_mask & BIT(game.ending)));
-    if (!stay)
-        assert(daybreak_ready(&game.p) == (game.ending == DAYBREAK));
+    if (!stay) {
+        /* Phase 14: Tidelight only ever appears when its helper says
+           so, and every other state must still agree exactly with
+           daybreak_ready - so the seventh ending can neither hide a
+           Daybreak nor appear without its seven conditions. */
+        if (game.ending == TIDELIGHT) assert(tidelight_ready(&game.p));
+        else assert(daybreak_ready(&game.p) == (game.ending == DAYBREAK));
+    }
     return game.ending;
 }
 
@@ -2189,14 +2198,14 @@ static void morrow_battle(void) {
     puts("ok: Morrow stats, patterns, wrong ACT, mercy, retreat, defeat and spare");
 }
 
-/* Phase 12: endings stay exactly the Phase 11 six. Both masks are
-   pinned, every ending decision depends only on the five story
-   bits, Daybreak still ignores Morrow, and the archive still holds
-   six ending bits. */
+/* Phase 12: endings stay exactly the Phase 11 six - with Phase 14's
+   Tidelight appended as id 6. Both masks are pinned, every older
+   ending decision depends only on the five story bits, Daybreak still
+   ignores Morrow, and the archive holds seven ending bits. */
 static void story_ending_compat(void) {
     assert(STORY_KEEPERS == 0x1f && ALL_KEEPERS == 0x3f);
     assert(BIT(KEEPERS) - 1 == ALL_KEEPERS && STORY_KEEPERS < ALL_KEEPERS);
-    assert(ENDING_COUNT == 6 && ARCHIVE_VALID_MASK == 0x3f);
+    assert(ENDING_COUNT == 7 && ARCHIVE_VALID_MASK == 0x7f);
     assert((BIT(ENDING_COUNT) - 1) == ARCHIVE_VALID_MASK);
     game_init();
     assert(!game.archive_mask); /* a fresh install has archived nothing */
@@ -2229,7 +2238,7 @@ static void story_ending_compat(void) {
     assert(!daybreak_ready(NULL));
 
     game_init();
-    puts("ok: story masks pinned, endings ignore Morrow, Daybreak five conditions, six endings");
+    puts("ok: story masks pinned, endings ignore Morrow, Daybreak five conditions, seven endings");
 }
 
 /* Phase 13: shared setup - a Tideglass-wearing, Echo-carrying player
@@ -2297,7 +2306,7 @@ static void resonance_rules(void) {
     assert(!(CACHE_ROOMS & MEMORY_FLAGS) &&
            !(CACHE_ROOMS & SHOAL_RESONANCE) &&
            !(MEMORY_FLAGS & SHOAL_RESONANCE));
-    assert(ENDING_COUNT == 6 && ARCHIVE_VALID_MASK == 0x3f);
+    assert(ENDING_COUNT == 7 && ARCHIVE_VALID_MASK == 0x7f);
     assert((BIT(ENDING_COUNT) - 1) == ARCHIVE_VALID_MASK);
 
     /* NULL fails, and the helper never writes the Player it reads. */
@@ -2362,11 +2371,15 @@ static void resonance_rules(void) {
     game.settings = GENTLE;
     assert(resonance_ready(&game.p));
 
-    /* The real final choice with bit 7 set: every ending is exactly
-       the Phase 11 answer, and Stay still always watches. */
-    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == DAYBREAK);
+    /* The real final choice with bit 7 set. Phase 14: the full five
+       conditions plus Morrow and the resonance is now the seventh
+       ending (whatever charm is worn), while every other combination
+       is exactly the Phase 11 answer - and Stay still always watches. */
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == TIDELIGHT);
     assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, true) == WATCH);
-    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, NONE, false) == DAYBREAK);
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, NONE, false) == TIDELIGHT);
+    assert(ring_res(MEMORY_FLAGS, STORY_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == DAYBREAK);
+    assert(ring_res(MEMORY_FLAGS, STORY_KEEPERS, CACHE_ROOMS, NONE, false) == DAYBREAK);
     assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, 0, TIDEGLASS, false) == REMEMBRANCE);
     assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, 0, NONE, false) == REMEMBRANCE);
     assert(ring_res(MEMORY_FLAGS, BIT(NIB), CACHE_ROOMS, TIDEGLASS, false) == ECHO);
@@ -2634,6 +2647,234 @@ static void resonance_state(void) {
     puts("ok: sequence lifetime across dialogue, pause, battle, crossings, title and Continue");
 }
 
+/* Phase 14: a full-completion Player for the pure rule and the
+   combinations - the five keepers kept, all three Echoes remembered,
+   every cache opened, the letter delivered, all three chimes tuned,
+   Morrow spared and the Glass Song already sung. */
+static void seventh_full(Player *p) {
+    memset(p, 0, sizeof *p);
+    p->progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS | SHOAL_RESONANCE);
+    p->cleared = p->spared = ALL_KEEPERS;
+    p->letter = DELIVERED;
+    p->tune = 3;
+}
+
+/* Phase 14: the seventh ending's pure rule - seven conditions, one
+   Player read, no writes, and the two optional parts that separate it
+   from Daybreak. */
+static void tidelight_rules(void) {
+    Player p, before;
+
+    /* NULL means no player, so no. */
+    assert(!tidelight_ready(NULL));
+
+    seventh_full(&p);
+    assert(tidelight_ready(&p));
+    assert(daybreak_ready(&p)); /* a strict superset of Daybreak's five */
+    before = p;
+    assert(tidelight_ready(&p) && tidelight_ready(&p));
+    assert(!memcmp(&before, &p, sizeof p)); /* the helper never writes */
+
+    /* Each of the seven conditions, dropped one at a time from full:
+       the five core conditions and the two optional parts all fail
+       closed, one broken link at a time. */
+    p.spared = (uint8_t)(ALL_KEEPERS & ~BIT(VESPER));
+    assert(!tidelight_ready(&p));
+    seventh_full(&p);
+    p.progress = (uint8_t)((MEMORY_FLAGS | CACHE_ROOMS | SHOAL_RESONANCE) & ~MEMORY_DAWN);
+    assert(!tidelight_ready(&p));
+    seventh_full(&p);
+    p.progress = (uint8_t)((MEMORY_FLAGS | CACHE_ROOMS | SHOAL_RESONANCE) & ~BIT(BEACH));
+    assert(!tidelight_ready(&p));
+    seventh_full(&p);
+    p.letter = CARRIED;
+    assert(!tidelight_ready(&p));
+    seventh_full(&p);
+    p.tune = 2;
+    assert(!tidelight_ready(&p));
+
+    /* Morrow alone and resonance alone each stay at Daybreak's five:
+       only the pair lifts the ending, and daybreak_ready itself never
+       moves for any of the four states. */
+    for (uint8_t m = 0; m < 2; ++m)
+        for (uint8_t r = 0; r < 2; ++r) {
+            seventh_full(&p);
+            if (!m) p.cleared = p.spared = STORY_KEEPERS;
+            if (!r) p.progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS);
+            bool seven = m && r;
+            assert(tidelight_ready(&p) == seven);
+            assert(daybreak_ready(&p));
+            /* The real choice agrees with the helper in every state. */
+            if (r)
+                assert(ring_res(MEMORY_FLAGS,
+                                m ? ALL_KEEPERS : STORY_KEEPERS,
+                                CACHE_ROOMS, TIDEGLASS, false) ==
+                       (seven ? TIDELIGHT : DAYBREAK));
+            else
+                assert(ring(MEMORY_FLAGS, m ? ALL_KEEPERS : STORY_KEEPERS,
+                            DELIVERED, CACHE_ROOMS, 3, false) ==
+                       (seven ? TIDELIGHT : DAYBREAK));
+        }
+
+    game_init();
+    puts("ok: Tidelight seven conditions, NULL, no mutation, optional-pair matrix");
+}
+
+/* Walk the four real caches from anywhere on the map: the production
+   chest interactions, room by room, exactly as the long routes do. */
+static void open_all_caches(void) {
+    door(EXIT_W, CROWN); door(EXIT_S, STAIR); visit(CACHE);
+    door(EXIT_S, QUAY); door(EXIT_E, GROTTO); visit(CACHE);
+    door(EXIT_W, QUAY); door(EXIT_W, LOCKS); visit(CACHE);
+    door(EXIT_W, BEACH); visit(CACHE);
+    assert((game.p.progress & CACHE_ROOMS) == CACHE_ROOMS);
+    door(EXIT_E, LOCKS); door(EXIT_E, QUAY);
+    door(EXIT_N, STAIR); door(EXIT_N, CROWN);
+    assert(game.p.room == CROWN);
+}
+
+/* Stand at the Crown bell and ring it for real: the decision itself
+   must not move or rewrite a single Player byte, and the ending is
+   recorded before the ending screen exists. */
+static uint8_t ring_bell(void) {
+    Player snapshot;
+    visit(BELL); tap(BACK);
+    assert(game.scene == FIELD);
+    visit(BELL);
+    snapshot = game.p;
+    tap(OK);
+    assert(game.scene == ENDING && game.end_origin == END_LIVE &&
+           game.end_stored);
+    assert(!memcmp(&snapshot, &game.p, sizeof snapshot));
+    return game.ending;
+}
+
+/* Phase 14: one full run to the seventh ending through the real
+   interactions - Morrow spared on the shoal, the three stations sung,
+   every cache opened and the bell rung - plus the same run with the
+   optional keeper missing that must still ring Daybreak. */
+static void tidelight_route(void) {
+    Player mid, loaded;
+
+    /* Full completion, assembled through production interactions. */
+    song_setup();
+    game.p.spared = STORY_KEEPERS; /* the five were kept on the road */
+    settle(MORROW, true);
+    assert(game.p.cleared == ALL_KEEPERS &&
+           game.p.spared == (STORY_KEEPERS | BIT(MORROW)));
+    sing_song();
+    assert(game.p.progress & SHOAL_RESONANCE);
+    assert(save_write(&game.p)); /* a mid-route checkpoint */
+    mid = game.p;
+    open_all_caches();
+    assert(ring_bell() == TIDELIGHT);
+    assert(game.archive_mask & BIT(TIDELIGHT)); /* the seventh bit */
+    /* The mid-route checkpoint still loads, byte for byte apart from
+       the walk the test itself performed. */
+    assert(save_load(&loaded) == READY);
+    assert(player_unchanged(&mid, &loaded));
+
+    /* The same run with Morrow never resolved: Daybreak's five still
+       hold, and the bell rings Daybreak exactly as before. */
+    song_setup();
+    game.p.spared = STORY_KEEPERS;
+    sing_song();
+    open_all_caches();
+    assert(ring_bell() == DAYBREAK);
+    assert(game.archive_mask & BIT(DAYBREAK));
+
+    game_init();
+    puts("ok: Tidelight full route via stations and caches, untouched Player, Daybreak without the keeper");
+}
+
+/* Phase 14: the final choice's full priority matrix through the real
+   TALK interaction - Stay first, then the seventh ending, then
+   Daybreak, then the five older outcomes, all seven ids reachable. */
+static void tidelight_final_choice(void) {
+    /* Stay always watches, even at full completion. */
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, true) == WATCH);
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 3, true) == WATCH);
+
+    /* Full completion is the seventh ending. */
+    assert(ring_res(MEMORY_FLAGS, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == TIDELIGHT);
+
+    /* Missing either optional part falls straight through to
+       Daybreak - the five core conditions still decide. */
+    assert(ring_res(MEMORY_FLAGS, STORY_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == DAYBREAK);
+    assert(ring(MEMORY_FLAGS, ALL_KEEPERS, DELIVERED, CACHE_ROOMS, 3, false) == DAYBREAK);
+
+    /* Missing a core part falls to the older endings: no memories
+       with every story keeper kept rings CHORUS, no caches or no
+       chimes still ring REMEMBRANCE (the fifth ending needs only the
+       echoes and the keepers), one kept keeper rings ECHO and no
+       story keeper rings SILENCE - even with Morrow spared and the
+       song sung. */
+    assert(ring_res(0, ALL_KEEPERS, CACHE_ROOMS, TIDEGLASS, false) == CHORUS);
+    assert(ring_res(MEMORY_FLAGS, STORY_KEEPERS, 0, TIDEGLASS, false) == REMEMBRANCE);
+    assert(ring_res(MEMORY_FLAGS, (uint8_t)(BIT(NIB) | BIT(MORROW)),
+                    CACHE_ROOMS, TIDEGLASS, false) == ECHO);
+    assert(ring_res(MEMORY_FLAGS, BIT(MORROW), CACHE_ROOMS, TIDEGLASS, false) == SILENCE);
+    assert(ring(MEMORY_FLAGS, STORY_KEEPERS, DELIVERED, CACHE_ROOMS, 2, false) == REMEMBRANCE);
+    assert(ring(MEMORY_FLAGS, STORY_KEEPERS, CARRIED, CACHE_ROOMS, 3, false) == REMEMBRANCE);
+    assert(ring(0, STORY_KEEPERS, DELIVERED, CACHE_ROOMS, 3, false) == CHORUS);
+    assert(ring(MEMORY_FLAGS, 0, DELIVERED, CACHE_ROOMS, 3, false) == SILENCE);
+
+    /* All seven ids were reached above: the six older meanings are
+       unchanged and Tidelight appended. */
+    game_init();
+    puts("ok: final choice priority - Stay, Tidelight, Daybreak, then all six older endings");
+}
+
+/* Ring a full-completion state with an explicit charm and difficulty;
+   the pure helpers are checked against the real interaction. */
+static uint8_t ring_full(uint8_t spared, bool res, uint8_t charm, uint8_t settings) {
+    game_init();
+    new_game();
+    game.settings = settings;
+    game.p.progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS |
+                                (res ? SHOAL_RESONANCE : 0));
+    game.p.spared = spared;
+    game.p.cleared = spared;
+    game.p.letter = DELIVERED;
+    game.p.tune = 3;
+    game.p.charm = charm;
+    assert(tidelight_ready(&game.p) == (res && (spared & BIT(MORROW))));
+    assert(daybreak_ready(&game.p)); /* the five never move */
+    return ring_state(false);
+}
+
+/* Phase 14: the seventh ending is independent of every setting - all
+   four charms, all three difficulties, both optional parts. */
+static void tidelight_combinations(void) {
+    static const uint8_t wear[4] = {NONE, SHELL, LENS, TIDEGLASS};
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    Player p;
+
+    for (uint8_t c = 0; c < 4; ++c)
+        for (uint8_t d = 0; d < 3; ++d)
+            for (uint8_t m = 0; m < 2; ++m)
+                for (uint8_t r = 0; r < 2; ++r) {
+                    uint8_t spared = (uint8_t)(STORY_KEEPERS |
+                                               (m ? BIT(MORROW) : 0));
+                    assert(ring_full(spared, r != 0, wear[c], modes[d]) ==
+                           ((m && r) ? TIDELIGHT : DAYBREAK));
+                }
+
+    /* daybreak_ready itself is untouched by Phase 14 in all four
+       optional states. */
+    seventh_full(&p);
+    assert(daybreak_ready(&p));
+    p.spared = p.cleared = STORY_KEEPERS;
+    assert(daybreak_ready(&p) && !tidelight_ready(&p));
+    p.progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS);
+    assert(daybreak_ready(&p) && !tidelight_ready(&p));
+    p.spared = p.cleared = ALL_KEEPERS;
+    assert(daybreak_ready(&p) && !tidelight_ready(&p));
+
+    game_init();
+    puts("ok: 4 charms x 3 difficulties x Morrow x resonance, Daybreak's five unchanged");
+}
+
 int main(void) {
     test_save();
     test_archive();
@@ -2641,6 +2882,7 @@ int main(void) {
     test_fifth();
     test_charm_save();
     test_daybreak();
+    tidelight_archive();
     test_engine();
     gallery_test();
     journal_test();
@@ -2679,6 +2921,10 @@ int main(void) {
     resonance_sequence();
     resonance_reward();
     resonance_state();
+    tidelight_rules();
+    tidelight_route();
+    tidelight_final_choice();
+    tidelight_combinations();
     charm_unlocks();
     charm_cycle();
     charm_combat();

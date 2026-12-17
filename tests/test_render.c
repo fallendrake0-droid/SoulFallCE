@@ -277,12 +277,12 @@ static void gallery_view(void) {
     assert(box_count(SUN, 90, 15, 230, 32) > 40);          /* ENDINGS heading */
     assert(box_count(DENIM, 36, 44, 284, 45) == 248);      /* panel border */
     assert(box_count(FOAM, 8, 224, 312, 232) > 40);        /* gallery footer */
-    /* Phase 11: six rows at y62 + 19*i; row labels sit at y+6. */
-    assert(box_count(HAZE, 82, 87, 250, 95) > 20);         /* ECHO locked */
-    assert(box_count(IVORY, 82, 106, 250, 114) > 20);      /* SILENCE unlocked */
+    /* Phase 14: seven rows at y54 + 17*i; row labels sit at y+4. */
+    assert(box_count(HAZE, 82, 75, 250, 84) > 20);         /* ECHO locked */
+    assert(box_count(IVORY, 82, 92, 250, 101) > 20);       /* SILENCE unlocked */
     press(DOWN); /* first cursor change completes the page swap */
     assert(game.scene == GALLERY && game.row == 1);
-    assert(box_count(SUN, 61, 81, 259, 99) > 2000);        /* selected row 2 */
+    assert(box_count(SUN, 61, 71, 259, 86) > 2000);        /* selected row 2 */
 
     /* A locked row explains itself instead of opening; the notice
        band moved below the sixth row (y178, text y179) in Phase 11. */
@@ -959,7 +959,7 @@ static void echo_endings(void) {
     press(CLEAR); /* leave without claiming the ending was stored */
     assert(game.scene == TITLE);
 
-    /* --- Five gallery rows: navigation, wrap, locks, and row 5. --- */
+    /* --- Seven gallery rows: navigation, wrap, locks, and row 5. --- */
     game.scene = GALLERY;
     game.row = 4;
     game.archive_status = ARCHIVE_READY;
@@ -967,20 +967,24 @@ static void echo_endings(void) {
     game.notice = 0;
     game.redraw = FULL;
     paint();
-    /* Row 5 is the selected row: its label draws in INK on the sun
+    /* The fifth row is selected: its label draws in INK on the sun
        bar, while the locked rows stay HAZE. */
-    assert(box_count(INK, 82, 144, 250, 152) > 20);       /* REMEMBRANCE */
-    assert(box_count(HAZE, 82, 87, 250, 95) > 20);        /* ECHO locked */
-    assert(box_count(HAZE, 82, 125, 250, 133) > 20);      /* WATCH locked */
+    assert(box_count(INK, 82, 126, 250, 135) > 20);       /* REMEMBRANCE */
+    assert(box_count(HAZE, 82, 75, 250, 84) > 20);        /* ECHO locked */
+    assert(box_count(HAZE, 82, 109, 250, 118) > 20);      /* WATCH locked */
     press(DOWN); /* 4 -> 5, the sixth row added in Phase 11 */
     assert(game.scene == GALLERY && game.row == 5);
-    press(DOWN); /* wrap 5 -> 0 */
+    press(DOWN); /* 5 -> 6, the seventh row added in Phase 14 */
+    assert(game.row == 6);
+    press(DOWN); /* wrap 6 -> 0 */
     assert(game.row == 0);
-    press(UP);   /* wrap 0 -> 5 */
+    press(UP);   /* wrap 0 -> 6 */
+    assert(game.row == 6);
+    press(UP);   /* 6 -> 5 */
     assert(game.row == 5);
     press(UP);   /* 5 -> 4 */
     assert(game.row == 4);
-    assert(box_count(SUN, 61, 138, 259, 156) > 2000);     /* selected */
+    assert(box_count(SUN, 61, 122, 259, 137) > 2000);     /* selected */
     press(OK);
     assert(game.scene == ENDING && game.ending == REMEMBRANCE);
     assert(game.end_origin == END_GALLERY);
@@ -1000,7 +1004,7 @@ static void echo_endings(void) {
     game.row = 0;
     game.redraw = FULL;
     paint();
-    assert(box_count(HAZE, 82, 144, 250, 152) > 20);      /* not discovered */
+    assert(box_count(HAZE, 82, 126, 250, 135) > 20);      /* not discovered */
     press(DOWN); press(DOWN); press(DOWN); press(DOWN);
     assert(game.row == 4);
     press(OK);
@@ -1014,7 +1018,7 @@ static void echoes_view(void) {
     echo_journal();
     echo_others();
     echo_endings();
-    puts("ok: fragment appearances, live journal echoes, live and archived REMEMBRANCE, six rows");
+    puts("ok: fragment appearances, live journal echoes, live and archived REMEMBRANCE, seven rows");
 }
 
 /* Phase 9: the three Tide labels inside the existing Options panel,
@@ -1177,11 +1181,11 @@ static void charm_view(void) {
     puts("ok: Tideglass pause label, three help states, journal name in gold, no escape, no idle draws");
 }
 
-/* Phase 11: the sixth ending through the real renderer. The title's
-   Endings n/6 label (and n/a), six gallery rows with Daybreak last,
-   wrap at both ends, locked styling that refuses to open, the same
-   neutral art live and archived, and every incremental step matching
-   a cold repaint. */
+/* Phase 11: the sixth ending through the real renderer, grown in
+   Phase 14 to the seventh row. The title's Endings n/7 label (and
+   n/a), seven gallery rows with Tidelight last, wrap at both ends,
+   locked styling that refuses to open, the same neutral art live and
+   archived, and every incremental step matching a cold repaint. */
 static void daybreak_view(void) {
     unsigned w, dx, dw, d6, d4;
     int aw, vw;
@@ -1195,15 +1199,15 @@ static void daybreak_view(void) {
     game.redraw = FULL;
     paint();
 
-    /* The Endings label counts the six valid bits. */
-    w = gfx_GetStringWidth("Endings6/6");
+    /* The Endings label counts the seven valid bits. */
+    w = gfx_GetStringWidth("Endings7/7");
     assert(box_count(IVORY, 199, 195, 199 + (int)w, 203) > 30);
     dx = 199 + gfx_GetStringWidth("Endings");
-    dw = gfx_GetStringWidth("6");
+    dw = gfx_GetStringWidth("7");
     d6 = box_count(IVORY, dx, 195, dx + dw, 203);
     assert(d6 > 0);
 
-    /* A 10.2 record counts four of six; a damaged archive reads n/a
+    /* A 10.2 record counts four of seven; a damaged archive reads n/a
        with no count digit at all. */
     game.archive_mask = 0x0f;
     game.redraw = FULL;
@@ -1218,7 +1222,7 @@ static void daybreak_view(void) {
     assert(box_count(IVORY, 199, 195,
                      199 + gfx_GetStringWidth("Endings n/a"), 203) > 30);
 
-    /* Back to all six unlocked, then into the gallery. */
+    /* Back to all seven unlocked, then into the gallery. */
     game.archive_status = ARCHIVE_READY;
     game.archive_mask = ARCHIVE_VALID_MASK;
     game.redraw = FULL;
@@ -1231,29 +1235,34 @@ static void daybreak_view(void) {
     assert(box_count(DENIM, 36, 44, 284, 45) == 248);    /* panel border */
     assert(box_count(FOAM, 8, 224, 312, 232) > 40);      /* gallery footer */
 
-    /* Six rows: the five original labels and Daybreak last, the first
+    /* Seven rows: the six older labels and Tidelight last, the first
        selected and every other one unlocked. */
-    assert(box_count(SUN, 61, 62, 259, 80) > 2000);      /* row 1 selected */
-    assert(box_count(INK, 82, 68, 250, 76) > 20);        /* CHORUS */
-    assert(box_count(IVORY, 82, 87, 250, 95) > 20);      /* ECHO */
-    assert(box_count(IVORY, 82, 106, 250, 114) > 20);    /* SILENCE */
-    assert(box_count(IVORY, 82, 125, 250, 133) > 20);    /* NIGHT WATCH */
-    assert(box_count(IVORY, 82, 144, 250, 152) > 20);    /* REMEMBRANCE */
-    assert(box_count(IVORY, 82, 163, 250, 171) > 20);    /* DAYBREAK row 6 */
+    assert(box_count(SUN, 61, 54, 259, 69) > 2000);      /* row 1 selected */
+    assert(box_count(INK, 82, 58, 250, 67) > 20);        /* CHORUS */
+    assert(box_count(IVORY, 82, 75, 250, 84) > 20);      /* ECHO */
+    assert(box_count(IVORY, 82, 92, 250, 101) > 20);     /* SILENCE */
+    assert(box_count(IVORY, 82, 109, 250, 118) > 20);    /* NIGHT WATCH */
+    assert(box_count(IVORY, 82, 126, 250, 135) > 20);    /* REMEMBRANCE */
+    assert(box_count(IVORY, 82, 143, 250, 152) > 20);    /* DAYBREAK row 5 */
+    assert(box_count(IVORY, 82, 160, 250, 169) > 20);    /* TIDELIGHT row 6 */
 
-    /* The cursor walks onto row 6 and lights it, and wraps at both
-       ends of the six-row list. */
+    /* The cursor walks onto Daybreak's row and lights it, then the
+       seventh row, and wraps at both ends of the seven-row list. */
     press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
     assert(game.row == 5);
-    assert(box_count(SUN, 61, 157, 259, 175) > 2000);    /* selected bar */
-    assert(box_count(INK, 82, 163, 250, 171) > 20);      /* its label */
+    assert(box_count(SUN, 61, 139, 259, 154) > 2000);    /* selected bar */
+    assert(box_count(INK, 82, 143, 250, 152) > 20);      /* its label */
     press(DOWN);
-    assert(game.row == 0); /* wrap 5 -> 0 */
+    assert(game.row == 6); /* 5 -> 6, the seventh row */
+    press(DOWN);
+    assert(game.row == 0); /* wrap 6 -> 0 */
     press(UP);
-    assert(game.row == 5); /* wrap 0 -> 5 */
+    assert(game.row == 6); /* wrap 0 -> 6 */
+    press(UP);
+    assert(game.row == 5); /* 6 -> 5 */
 
     /* Even with a delivered letter in the live Player, the archived
-       view opens strictly neutral on row 6. */
+       view opens strictly neutral on Daybreak's row 5. */
     game.p.letter = DELIVERED;
     game.p.spared = ALL_KEEPERS;
     press(OK);
@@ -1288,14 +1297,14 @@ static void daybreak_view(void) {
     press(BACK); /* live and stored -> title */
     assert(game.scene == TITLE);
 
-    /* A locked row 6 reads as dim and refuses to open. */
+    /* A locked Daybreak row reads as dim and refuses to open. */
     game.row = GALLERY_ROW;
     game.archive_mask = (uint8_t)(ARCHIVE_VALID_MASK & ~BIT(DAYBREAK));
     game.redraw = FULL;
     paint();
     press(OK);
     assert(game.scene == GALLERY && game.row == 0);
-    assert(box_count(HAZE, 82, 163, 250, 171) > 20);     /* locked label */
+    assert(box_count(HAZE, 82, 143, 250, 152) > 20);     /* locked label */
     press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
     assert(game.row == 5);
     press(OK);
@@ -1328,7 +1337,262 @@ static void daybreak_view(void) {
 
     compare();
     game_init();
-    puts("ok: Endings n/6 and n/a, six rows, row 6 select and wrap, locked Daybreak, same art live and archived, incremental frames");
+    puts("ok: Endings n/7 and n/a, seven rows, row select and wrap, locked Daybreak, same art live and archived, incremental frames");
+}
+
+/* Phase 14: the seven-row gallery and the seventh ending's screen
+   through the real renderer - the measured label, every row readable,
+   the selection geometry, the notices, the read-only archived view
+   returning to its exact row, and the seventh ending's title, lines,
+   art and captions in both views with no live data leaking. */
+static void tidelight_gallery(void) {
+    unsigned w, dx, dw, d7;
+    int tw;
+    Player before;
+
+    start();
+    press(0); /* boot -> title */
+    /* The archive stub always reports empty: seed the fields the
+       renderer actually reads, as the game does after archive_load. */
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = ARCHIVE_VALID_MASK;
+    game.redraw = FULL;
+    paint();
+
+    /* The Endings label counts the seven valid bits, measured with
+       the real font rather than assumed. */
+    w = gfx_GetStringWidth("Endings7/7");
+    assert(box_count(IVORY, 199, 195, 199 + (int)w, 203) > 30);
+    dx = 199 + gfx_GetStringWidth("Endings");
+    dw = gfx_GetStringWidth("7");
+    d7 = box_count(IVORY, dx, 195, dx + dw, 203);
+    assert(d7 > 0);
+
+    /* A damaged archive reads n/a with no count digit at all. */
+    game.archive_status = ARCHIVE_DAMAGED;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(IVORY, dx, 195, dx + gfx_GetStringWidth(" "), 203) == 0);
+    assert(box_count(IVORY, 199, 195,
+                     199 + (int)gfx_GetStringWidth("Endings n/a"), 203) > 30);
+    game.archive_status = ARCHIVE_READY;
+    game.redraw = FULL;
+    paint();
+
+    /* Enter the gallery from the Endings row of the title. */
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == GALLERY_ROW);
+    press(OK);
+    assert(game.scene == GALLERY && game.row == 0);
+
+    /* All seven labels draw at y+4 of their rows: the six older names
+       and TIDELIGHT last, the first row selected in INK on the sun
+       bar. */
+    assert(box_count(INK, 82, 58, 250, 67) > 20);         /* CHORUS */
+    assert(box_count(IVORY, 82, 75, 250, 84) > 20);       /* ECHO */
+    assert(box_count(IVORY, 82, 92, 250, 101) > 20);      /* SILENCE */
+    assert(box_count(IVORY, 82, 109, 250, 118) > 20);     /* NIGHT WATCH */
+    assert(box_count(IVORY, 82, 126, 250, 135) > 20);     /* REMEMBRANCE */
+    assert(box_count(IVORY, 82, 143, 250, 152) > 20);     /* DAYBREAK */
+    assert(box_count(IVORY, 82, 160, 250, 169) > 20);     /* TIDELIGHT */
+    /* The seventh label fits inside the panel: measured, not
+       guessed. */
+    tw = (int)gfx_GetStringWidth("TIDELIGHT");
+    assert(tw > 0 && 82 + tw < 259);
+
+    /* The cursor walks onto row 6 and lights it: a 15-pixel fill
+       inside the row, the gold bar one clear pixel above the frame
+       band, and the notice band untouched. */
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == 5);
+    press(DOWN);
+    assert(game.row == 6);
+    assert(box_count(SUN, 61, 156, 259, 171) > 2000);     /* its fill */
+    assert(box_count(GOLD, 60, 171, 260, 172) > 100);     /* its bar */
+    assert(box_count(PEACH, 60, 156, 260, 178) == 0);     /* no notice */
+
+    /* Row 5's selection never reaches row 6's first line. */
+    press(UP);
+    assert(game.row == 5);
+    assert(box_count(SUN, 61, 156, 259, 158) == 0);
+
+    /* Linear wrap in both directions across the seven rows. */
+    press(DOWN); press(DOWN);
+    assert(game.row == 0); /* wrap 6 -> 0 */
+    press(UP);
+    assert(game.row == 6); /* wrap 0 -> 6 */
+
+    /* Open row 6: the read-only archived view, with a live Player
+       standing by that the view must never render. */
+    game.p.hp = 7;
+    game.p.letter = DELIVERED;
+    game.p.spared = ALL_KEEPERS;
+    before = game.p;
+    press(OK);
+    assert(game.scene == ENDING && game.ending == TIDELIGHT &&
+           game.end_origin == END_GALLERY && game.gallery_row == 6);
+    paint();
+    {
+        int aw = (int)gfx_GetStringWidth("From the archive");
+        assert(box_count(LILAC, 184, 171, 184 + aw, 179) > 10);
+        assert(box_count(PEACH, 48, 193, 272, 202) == 0); /* no live band */
+        assert(box_count(WINE, 205, 9, 265, 15) == 0);    /* no HP meter */
+    }
+    press(BACK);
+    assert(game.scene == GALLERY && game.row == 6);
+    assert(!memcmp(&before, &game.p, sizeof before)); /* read-only */
+
+    /* A locked seventh row reads dim and refuses to open. The label
+       probes HAZE while unselected (the selected style would win), so
+       park the cursor on row 0 for the probe, then walk down. */
+    game.archive_mask = (uint8_t)(ARCHIVE_VALID_MASK & ~BIT(TIDELIGHT));
+    game.row = 0;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(HAZE, 82, 160, 250, 169) > 20);
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    assert(game.row == 6);
+    press(OK);
+    assert(game.scene == GALLERY && game.notice &&
+           !strcmp(game.notice, "Not yet discovered"));
+    assert(box_count(PEACH, 60, 179, 260, 187) > 30);     /* below rows */
+
+    /* An archive error announces itself on entry and clears the same
+       way: back to the title, repair, re-enter. */
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    game.archive_status = ARCHIVE_DAMAGED;
+    game.redraw = FULL;
+    paint();
+    press(OK);
+    assert(game.scene == GALLERY && game.notice &&
+           !strcmp(game.notice, "Archive damaged"));
+    assert(box_count(PEACH, 60, 179, 260, 187) > 30);
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = ARCHIVE_VALID_MASK;
+    game.redraw = FULL;
+    paint();
+    press(OK);
+    assert(game.scene == GALLERY && !game.notice);
+    assert(box_count(PEACH, 60, 179, 260, 187) == 0);
+    press(BACK);
+    assert(game.scene == TITLE && game.row == GALLERY_ROW);
+
+    compare();
+    game_init();
+    puts("ok: Endings n/7 and n/a, seven labels, row 6 select, wrap, locked Tidelight, notices, read-only return");
+}
+
+static void tidelight_view(void) {
+    unsigned sea, bird, sun, beam, lila;
+    int aw, vw, tw;
+    static const uint8_t older[6] = {
+        CHORUS, ECHO, SILENCE, WATCH, REMEMBRANCE, DAYBREAK
+    };
+
+    start();
+    press(0); /* boot -> title */
+
+    /* The archived seventh ending opens strictly neutral. */
+    game.archive_status = ARCHIVE_READY;
+    game.archive_mask = ARCHIVE_VALID_MASK;
+    game.scene = ENDING;
+    game.ending = TIDELIGHT;
+    game.end_origin = END_GALLERY;
+    game.gallery_row = 6;
+    game.end_stored = true;
+    game.redraw = FULL;
+    paint();
+
+    /* Title, opening line and final line, measured with the real
+       font: the heading draws at text scale 2, so the half-width is
+       the scale-1 measurement. */
+    tw = (int)gfx_GetStringWidth("TIDELIGHT");
+    assert(tw > 0 && tw < 150);
+    assert(box_count(SUN, 160 - tw, 10, 160 + tw + 1, 26) > 100);
+    assert(box_count(IVORY, 40, 36, 280, 44) > 60);   /* opening line */
+    assert(box_count(FOAM, 40, 53, 280, 61) > 60);    /* final line */
+
+    /* The art: Morrow's glass shore-bird, three reflective pools
+       with their light, the sun in the glass water and the bell's
+       light beam reaching the shoal. */
+    sea = box_count(SEA, 178, 136, 208, 146);
+    bird = box_inkless(221, 100, 253, 132);
+    sun = box_count(SUN, 268, 94, 292, 103);
+    beam = box_count(GOLD, 209, 110, 213, 134);
+    assert(sea > 50 && bird > 200 && sun > 80 && beam > 30);
+    assert(box_count(SUN, 190, 138, 197, 145) > 2); /* a pool glint */
+
+    /* The archived caption, never a live counter; and no live band,
+       no letter art and no HP anywhere on the screen. */
+    aw = (int)gfx_GetStringWidth("From the archive");
+    lila = box_count(LILAC, 184, 171, 184 + aw, 179);
+    assert(lila > 10);
+    assert(box_count(PEACH, 48, 193, 272, 202) == 0);
+    assert(box_inkless(196, 108, 209, 136) == 0); /* no MOTH/letter */
+    assert(box_count(WINE, 205, 9, 265, 15) == 0); /* no HP meter */
+
+    /* With a rich live Player standing by, the archived screen must
+       not change a single pixel: no inventory, keepers, letter,
+       chimes, difficulty or HP can leak into the archive view. */
+    game.p.hp = 7;
+    game.p.spared = game.p.cleared = ALL_KEEPERS;
+    game.p.progress = (uint8_t)(MEMORY_FLAGS | CACHE_ROOMS | SHOAL_RESONANCE);
+    game.p.letter = DELIVERED;
+    game.p.tune = 3;
+    game.p.charm = TIDEGLASS;
+    game.settings = TEMPEST;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(SEA, 178, 136, 208, 146) == sea);
+    assert(box_inkless(221, 100, 253, 132) == bird);
+    assert(box_count(SUN, 268, 94, 292, 103) == sun);
+    assert(box_count(GOLD, 209, 110, 213, 134) == beam);
+    assert(box_count(LILAC, 184, 171, 184 + aw, 179) == lila);
+    assert(box_count(PEACH, 48, 193, 272, 202) == 0);
+
+    /* The six older endings keep their titles, both lines and their
+       signature art, and none of them ever draws the seventh's
+       pools. */
+    for (uint8_t i = 0; i < 6; ++i) {
+        game.ending = older[i];
+        game.end_origin = END_GALLERY;
+        game.redraw = FULL;
+        paint();
+        assert(box_count(SUN, 90, 10, 230, 26) > 40);    /* heading */
+        assert(box_count(IVORY, 40, 36, 280, 44) > 40);  /* opening */
+        assert(box_count(FOAM, 40, 53, 280, 61) > 40);   /* final */
+        assert(box_count(SEA, 178, 136, 208, 146) == 0); /* not the 7th */
+    }
+    game.ending = CHORUS;
+    game.redraw = FULL;
+    paint();
+    assert(box_inkless(222, 110, 254, 142) > 50);        /* the lamp */
+    game.ending = DAYBREAK;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(GOLD, 247, 98, 271, 120) > 100);    /* the dawn */
+
+    /* The live view keeps the very same art and swaps only the
+       caption: Voices: 6 / 6 instead of the archive note. */
+    game.ending = TIDELIGHT;
+    game.end_origin = END_LIVE;
+    game.end_stored = true;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(SEA, 178, 136, 208, 146) == sea);
+    assert(box_inkless(221, 100, 253, 132) == bird);
+    assert(box_count(SUN, 268, 94, 292, 103) == sun);
+    vw = (int)gfx_GetStringWidth("Voices: 6 / 6");
+    assert(box_count(LILAC, 184, 171, 184 + vw, 179) > 10);
+    assert(box_count(PEACH, 48, 193, 272, 202) == 0);
+    assert(box_count(WINE, 205, 9, 265, 15) == 0);
+
+    compare();
+    game_init();
+    puts("ok: Tidelight title, two lines, art and captions in both views, no leakage, six older endings intact");
 }
 
 /* Phase 12: Glass Shoal on the world map and in the field journal.
@@ -1708,6 +1972,8 @@ int main(void) {
     tide_options_view();
     charm_view();
     daybreak_view();
+    tidelight_gallery();
+    tidelight_view();
     walking();
     faces();
     dialogue();

@@ -179,6 +179,27 @@ bool resonance_ready(const Player *player) {
            !(player->progress & SHOAL_RESONANCE);
 }
 
+/* Phase 14: the seventh ending holds when the five Keepers are all
+   kept, all three Echoes are remembered, every cache was opened, the
+   letter arrived, all three chimes were tuned, Morrow was spared and
+   the Glass Song was already found: Daybreak's five conditions plus
+   exactly the two additions that make the shoal complete. The optional
+   parts (Morrow, resonance) are tested exactly as specified - neither
+   may block any other ending - and the resonance bit proves the
+   puzzle, so nothing here re-runs it. NULL, a broken chain and an
+   untouched shoal all say no. The check has no Tideglass, HP,
+   inventory, difficulty or ordering test and never writes. */
+bool tidelight_ready(const Player *player) {
+    return player != NULL &&
+           (player->spared & STORY_KEEPERS) == STORY_KEEPERS &&
+           (player->progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
+           (player->progress & CACHE_ROOMS) == CACHE_ROOMS &&
+           player->letter == DELIVERED &&
+           player->tune == 3 &&
+           (player->spared & BIT(MORROW)) != 0 &&
+           (player->progress & SHOAL_RESONANCE) != 0;
+}
+
 /* NONE -> SHELL -> LENS -> TIDEGLASS -> NONE, skipping anything the
    player has not unlocked. At most CHARM_COUNT - 1 probes, so one call
    performs one selection and always terminates, even from a corrupt

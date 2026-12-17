@@ -1,8 +1,8 @@
-# The ending archive (introduced in SoulFallCE 6.2, fifth bit added in 8.2, sixth bit added in 11.2)
+# The ending archive (introduced in SoulFallCE 6.2, fifth bit added in 8.2, sixth bit added in 11.2, seventh bit added in 14.2)
 
-SoulFallCE remembers which of the endings you have seen — **six** since
-11.2 (`CHORUS`, `ECHO`, `SILENCE`, `WATCH`, the hidden `REMEMBRANCE`
-and the secret `DAYBREAK`) —
+SoulFallCE remembers which of the endings you have seen — **seven** since
+14.2 (`CHORUS`, `ECHO`, `SILENCE`, `WATCH`, the hidden `REMEMBRANCE`,
+the secret `DAYBREAK` and `TIDELIGHT`) —
 across **new games, restarts and checkpoint loads**. The archive is a
 separate mechanism from the player checkpoint: it never stores progress,
 never unlocks a route by itself and cannot restore a game. Nothing in it
@@ -19,17 +19,21 @@ everything below, and losing the archive never costs you progress.
 Morrow as an *optional* sixth keeper; every rule below (and the archive
 itself) evaluates `cleared`/`spared` through `STORY_KEEPERS` — bits
 0..4, Clack through Vesper. Morrow's bit can be set or unset without
-moving any ending decision, `daybreak_ready`'s five conditions are
-untouched, and the archive stays six bits (`ARCHIVE_VALID_MASK` `0x3f`)
-with no Morrow bit to write.
+moving any older ending decision, `daybreak_ready`'s five conditions
+are untouched, and the archive has **no Morrow bit** — only the ending
+itself is recorded (bit 6 = TIDELIGHT since 14.2; `ARCHIVE_VALID_MASK`
+is now `0x7f`).
 
 ## Unlock rules
 
 - Finishing a run records its ending **at the final Tide Bell choice**,
   before the ending screen appears: the row you pick on that choice
   decides the ending, and the bit is written to storage first. The
-  decision order (11.2) is: **Stay always gives `WATCH`**; otherwise,
-  when all five preconditions of the sixth ending hold (every story
+  decision order (14.2) is: **Stay always gives `WATCH`**; otherwise,
+  when all seven preconditions of the seventh ending hold (the five
+  below **plus** Morrow spared and the Glass Song found — see
+  [TIDELIGHT.md](TIDELIGHT.md)), **`TIDELIGHT`**; otherwise, when all
+  five preconditions of the sixth ending hold (every story
   keeper spared, all three memory Echoes, all four caches, the letter
   delivered and the chimes at three — see [DAYBREAK.md](DAYBREAK.md)),
   **`DAYBREAK`**; otherwise all three memory echoes held **and** every
@@ -40,11 +44,13 @@ with no Morrow bit to write.
   by missing any single DAYBREAK condition.
 - Each ending has one bit: `CHORUS` = bit 0, `ECHO` = bit 1,
   `SILENCE` = bit 2, `WATCH` = bit 3, **`REMEMBRANCE` = bit 4** (added
-  in 8.2), **`DAYBREAK` = bit 5** (added in 11.2). Bits only ever turn
+  in 8.2), **`DAYBREAK` = bit 5** (added in 11.2), **`TIDELIGHT` = bit 6**
+  (added in 14.2). Bits only ever turn
   on; no gameplay, no option and no failure path can clear them.
-  `archive_record()` accepts ids 0–5 and rejects anything ≥ 6
-  (`ENDING_COUNT`) **without writing**; bits 6–7 are invalid on
-  read. A failed write of any ending — `REMEMBRANCE` or `DAYBREAK` —
+  `archive_record()` accepts ids 0–6 and rejects anything ≥ 7
+  (`ENDING_COUNT`) **without writing**; bit 7 is invalid on
+  read. A failed write of any ending — `REMEMBRANCE`, `DAYBREAK` or
+  `TIDELIGHT` —
   sets no bit, so the ending screen can offer the `DEL` retry without
   ever falsely claiming success.
 - The write is verified (the record is read back and compared) before
@@ -62,18 +68,18 @@ The title menu has six rows — New Game, Continue, Options, Credits,
 Engine test, **Endings** — and the Endings row needs no save at all: it
 opens on a fresh calculator with zero checkpoints.
 
-- The row label reads `Endings n/6` from the verified archive mask
-  (all six bits), or `Endings n/a` when the archive cannot be trusted
-  (damaged or an I/O error), never a misleading `0/6`.
-- Inside, six rows (`CHORUS`, `ECHO`, `SILENCE`, `NIGHT WATCH`,
-  `REMEMBRANCE`, `DAYBREAK`) are navigable with the arrows whether or
-  not they are unlocked, with the cursor wrapping `6 → 1` and back;
-  `last_row` and the archived-row validation know about row 6
-  (`DAYBREAK`). Locked rows are drawn
+- The row label reads `Endings n/7` from the verified archive mask
+  (all seven bits), or `Endings n/a` when the archive cannot be trusted
+  (damaged or an I/O error), never a misleading `0/7`.
+- Inside, seven rows (`CHORUS`, `ECHO`, `SILENCE`, `NIGHT WATCH`,
+  `REMEMBRANCE`, `DAYBREAK`, `TIDELIGHT`) are navigable with the arrows
+  whether or not they are unlocked, with the cursor wrapping `7 → 1`
+  and back; `last_row` and the archived-row validation know about row 7
+  (`TIDELIGHT`). Locked rows are drawn
   dim and **cannot be opened**: `2nd`/`ENTER` shows `Not yet discovered`,
   or the archive's own message when the archive itself is damaged or
-  unavailable. The locked-row notice sits below the sixth row (band at
-  y178, text at y179), clear of the row bar and the panel frame.
+  unavailable. The locked-row notice sits below the last row (band at
+  y178, text at y179), clear of every row bar and the panel frame.
 - An unlocked row opens the **archived view**: the original ending
   title, its two lines and the neutral art. It is strictly read-only —
   it never shows the live letter state or the live spared statistics,
@@ -81,7 +87,8 @@ opens on a fresh calculator with zero checkpoints.
   the same gallery row. From there `DEL`/`CLEAR` returns to the title
   with the Endings row selected. The REMEMBRANCE and DAYBREAK archived
   views are the same neutral compositions as their live views with the
-  `From the archive` caption instead of the live `Voices: n / 5` line
+  `From the archive` caption instead of the live `Voices: n / 5`
+  (or TIDELIGHT's `Voices: 6 / 6`) line
   and no failure band — live and archived differ only where the spec
   allows.
 - The gallery holds no player state: opening it, moving through it and
@@ -101,7 +108,7 @@ one **7-byte record**:
 | 1 | 1 | Magic `'E'` |
 | 2 | 1 | Format version, currently `1` |
 | 3 | 1 | Sequence number, 0–255 |
-| 4 | 1 | Ending mask, low six bits (`0x0f` → `0x1f` in 8.2 → `0x3f` in 11.2); bits 6–7 invalid |
+| 4 | 1 | Ending mask, low seven bits (`0x0f` → `0x1f` in 8.2 → `0x3f` in 11.2 → `0x7f` in 14.2); bit 7 invalid |
 | 5 | 2 | CRC-16/CCITT, little-endian |
 
 The CRC uses the same parameters as the player checkpoint (poly
@@ -129,11 +136,11 @@ are ordered by that sequence.
   failed write never reports success. The caller's mask is only updated
   on verified success.
 - Bad magic, wrong version, wrong length, unsupported mask bits
-  (anything outside `CACHE`-free `0x3f` — bits 6 and 7) or a broken
+  (anything outside `0x7f` — bit 7) or a broken
   CRC mark that copy damaged; a zero-length copy is damaged, not
-  absent. Old four-ending records (mask ≤ `0x0f`) and five-ending
-  records from 8.2–10.2 (mask `0x1f`) load unchanged with
-  no migration.
+  absent. Old four-ending records (mask ≤ `0x0f`), five-ending
+  records from 8.2–10.2 (mask `0x1f`) and six-ending records from
+  11.2–13.2 (mask `0x3f`) load unchanged with no migration.
 
 ## Why the save format stays version 1
 
@@ -143,7 +150,7 @@ existing save and mix two unrelated lifetimes (one run versus all
 runs). Keeping `Player` at 12 bytes and the save at version 1 means
 1.0–5.2 checkpoints and the new archive can never corrupt each other,
 and deleting `SFCETA`/`SFCETB` (or all RAM) simply returns the gallery
-to `Endings 0/6` without touching a save.
+to `Endings 0/7` without touching a save.
 
 ## Backups
 

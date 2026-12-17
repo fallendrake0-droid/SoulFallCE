@@ -16,10 +16,12 @@ enum Scene {
 /* Title menu rows. The Endings row is the archive view and needs no save. */
 enum { TEST_ROW = 4, GALLERY_ROW = 5, TITLE_ROWS = 6 };
 /* Numeric ids double as gallery rows and archive bits 0..5. DAYBREAK
-   is the secret sixth ending (Phase 11): ids 0..4 and their meanings
-   are unchanged, ENDING_COUNT is the exclusive bound everywhere, and
-   nothing may hardcode REMEMBRANCE as the last id. */
-enum Ending { CHORUS, ECHO, SILENCE, WATCH, REMEMBRANCE, DAYBREAK, ENDING_COUNT };
+   is the secret sixth ending (Phase 11) and TIDELIGHT the seventh
+   (Phase 14): ids 0..5 and their meanings are unchanged, ENDING_COUNT
+   is the exclusive bound everywhere, and nothing may hardcode
+   REMEMBRANCE or DAYBREAK as the last id. */
+enum Ending { CHORUS, ECHO, SILENCE, WATCH, REMEMBRANCE, DAYBREAK,
+              TIDELIGHT, ENDING_COUNT };
 /* Where the current ENDING view came from. A live ending keeps the live
    Player statistics; an archived one is strictly read-only and renders
    from the archived neutral presentation instead. */

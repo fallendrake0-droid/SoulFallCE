@@ -2,9 +2,11 @@
 
 **Version 12.2** adds **Glass Shoal**, a quiet room beyond Bell Crown,
 and **Morrow**, its optional warden — the sixth keeper. Both are
-strictly optional: the main route, the Tide Bell, all six endings and
-every Phase 11 Daybreak condition are exactly as they were. Nothing
-existing was renumbered, retextured or re-balanced; the new content is
+strictly optional: the main route, the Tide Bell, the six older
+endings and every Phase 11 Daybreak condition are exactly as they
+were — only the seventh ending (Phase 14's **TIDELIGHT**, see
+[TIDELIGHT.md](TIDELIGHT.md)) ever asks for Morrow. Nothing existing
+was renumbered, retextured or re-balanced; the new content is
 appended around it.
 
 ## The world addition
@@ -85,10 +87,13 @@ resolve paths as every other keeper:
   entirely and stays NULL-safe and pure. A run that spares Morrow but
   misses any Phase 11 condition still gets no Daybreak; a full Daybreak
   run that also defeats or spares Morrow still gets one.
-- **No seventh ending, no charm, no save field, no new AppVar, no
-  checkpoint change, no difficulty or battle-engine change, no menu
-  change.** The archive is still six bits (`ARCHIVE_VALID_MASK`
-  `0x3f`); `ENDING_COUNT` is still 6.
+- **No charm, no save field, no new AppVar, no checkpoint change,
+  no difficulty or battle-engine change, no menu change.** The
+  archive has no Morrow bit: sparing Morrow never writes a keeper
+  flag anywhere. Since Phase 14 the archive records endings only and
+  holds seven bits (`ARCHIVE_VALID_MASK` `0x7f`, bit 6 = TIDELIGHT);
+  `ENDING_COUNT` is 7, and TIDELIGHT — not any save field — is where
+  "Morrow was kept" matters.
 
 ## Save compatibility (one-way, proven)
 
@@ -153,12 +158,16 @@ restores **+2 maximum HP** through the existing keeper ladder —
 permanent, once-only, non-farmable and independent of Morrow. The sign
 carries the clue, the Field Journal gains one **Shoal: Quiet/Sung**
 line, and every ending, the five DAYBREAK conditions, the 18-byte
-record and the six-bit archive are untouched. Full details, including
+record and the archive (six bits after Phase 13, seven since Phase 14)
+are untouched by the song. Full details, including
 the one-way save compatibility, are in [RESONANCE.md](RESONANCE.md).
 
-## Tests (61 groups, 2,724 cold paints)
+## Tests (68 groups, 2,778 cold paints)
 
-All 49 Phase 11 groups are preserved; six groups were added:
+All 49 Phase 11 groups are preserved; six groups were added (the
+suite later grew to 55 with Phase 13, 61 with the Glass Song groups
+and 68 with the Phase 14 Tidelight groups — see [RESONANCE.md](RESONANCE.md)
+and [TIDELIGHT.md](TIDELIGHT.md)):
 
 - **`shoal_world`** — the eighth room entry, the reciprocal landing in
   `rooms[]` alone, the shared Vesper gate from both sides and for both

@@ -6,7 +6,13 @@ ending archive as its own bit, in the Endings gallery as its own row and
 in the ending view as its own title, text and artwork. The original four
 endings and REMEMBRANCE keep their exact meanings, ids and art.
 
-## The six endings
+**Phase 14** keeps DAYBREAK exactly the sixth ending (id 5, bit 5).
+The seventh ending, **TIDELIGHT**, is checked first at the bell, so
+DAYBREAK now fires whenever its own five hold *without* the Tidelight
+pair — Morrow unresolved/defeated/spared-without-resonance, or the
+resonance missing — exactly as before. See [TIDELIGHT.md](TIDELIGHT.md).
+
+## The seven endings
 
 | Id | Name | Archive bit |
 |----|------|-------------|
@@ -16,11 +22,13 @@ endings and REMEMBRANCE keep their exact meanings, ids and art.
 | 3 | `NIGHT WATCH` (`WATCH`) | bit 3 |
 | 4 | `REMEMBRANCE` | bit 4 |
 | 5 | `DAYBREAK` | bit 5 |
+| 6 | `TIDELIGHT` (Phase 14) | bit 6 |
 
 `enum Ending { CHORUS, ECHO, SILENCE, WATCH, REMEMBRANCE, DAYBREAK,
-ENDING_COUNT }` keeps ids 0–5 and makes `ENDING_COUNT` (6) the one
-authoritative bound: the gallery, the renderer, the save validator and
-the archive all compare against it, never against `REMEMBRANCE`.
+TIDELIGHT, ENDING_COUNT }` keeps ids 0–5, appends TIDELIGHT as id 6,
+and makes `ENDING_COUNT` (7) the one authoritative bound: the gallery,
+the renderer, the save validator and the archive all compare against
+it, never against `REMEMBRANCE` or `DAYBREAK`.
 
 ## Unlock requirements — all five, at the final choice
 
@@ -59,11 +67,12 @@ Morrow unmet and that a Morrow-only state rings no Daybreak.
 | Order | Condition | Ending |
 |-------|-----------|--------|
 | 1 | *Stay* chosen (the right-hand option) | `WATCH` — always, unconditionally |
-| 2 | all five preconditions above | `DAYBREAK` |
-| 3 | all three Echoes **and** all five story keepers spared | `REMEMBRANCE` |
-| 4 | all five story keepers spared | `CHORUS` |
-| 5 | no keeper spared | `SILENCE` |
-| 6 | otherwise | `ECHO` |
+| 2 | all seven TIDELIGHT conditions (the five above **plus** Morrow spared and the resonance found) | `TIDELIGHT` — since 14.2 |
+| 3 | all five preconditions above | `DAYBREAK` |
+| 4 | all three Echoes **and** all five story keepers spared | `REMEMBRANCE` |
+| 5 | all five story keepers spared | `CHORUS` |
+| 6 | no keeper spared | `SILENCE` |
+| 7 | otherwise | `ECHO` |
 
 - **Why Stay → WATCH:** staying is a different answer to the same
   question; the watch is what you chose to do instead of ringing, so it
@@ -75,17 +84,22 @@ Morrow unmet and that a Morrow-only state rings no Daybreak.
   asserts each of those fall-throughs explicitly; the older
   `final_choice` matrix still rings REMEMBRANCE from Echoes + spares
   alone because a fresh game meets none of the other four conditions.
+- **Why DAYBREAK stays reachable:** miss **either** Tidelight part
+  (Morrow unspared, or the Glass Song not found) while holding the five,
+  and the decision falls through TIDELIGHT to DAYBREAK — `tidelight_rules`
+  and `tidelight_final_choice` prove every state of that pair.
 - The original four endings are decided exactly as before when DAYBREAK
   does not apply.
 
-## Archive format — six bits, same seven bytes
+## Archive format — seven bits (since 14.2), same seven bytes
 
 - The record stays **seven bytes**, format version 1, AppVars
   `SFCETA`/`SFCETB`, sequence numbers, CRC-16/CCITT, fail-closed
   writes, read-back verification and the same recovery rules.
-- `ARCHIVE_VALID_MASK` grows **`0x1f` → `0x3f`**: bits 0–5 are valid
-  (bit 5 = DAYBREAK), bits 6–7 are rejected on read.
-- `archive_record()` accepts ids 0–5 and rejects any id at or above
+- `ARCHIVE_VALID_MASK` grew **`0x1f` → `0x3f`** in 11.2 and
+  **`0x3f` → `0x7f`** in 14.2: bits 0–6 are valid (bit 5 = DAYBREAK,
+  bit 6 = TIDELIGHT), bit 7 is rejected on read.
+- `archive_record()` accepts ids 0–6 and rejects any id at or above
   `ENDING_COUNT` **without writing**; a failed DAYBREAK write sets no
   bit, and the ending screen's `DEL` retry works as before.
 - **Compatibility:** records written by 1.0–7.2 (mask `0x0f`) and by
@@ -93,7 +107,9 @@ Morrow unmet and that a Morrow-only state rings no Daybreak.
   wrote bit 5. One-way: a **10.2 or earlier binary rejects a record
   with bit 5 set** (its mask stops at `0x1f`); nothing here claims
   otherwise. Downgrading means playing on the older binary without the
-  Daybreak record — there is no migration back.
+  Daybreak record — there is no migration back. The same one-way rule
+  applies to 14.2: a 13.2 or earlier binary rejects a record with bit 6
+  set, while 14.2 loads every valid earlier record unchanged.
 - The archive is independent of the checkpoint: no `Player` byte, no
   save field, no AppVar name and no save version changed. 11.2 loads
   every 10.2 checkpoint, and every checkpoint 10.2 could load.
@@ -101,14 +117,15 @@ Morrow unmet and that a Morrow-only state rings no Daybreak.
 ## Gallery and title (layout and controls)
 
 - The title keeps its six rows; the **Endings** row label reads
-  **`Endings n/6`**, counted from the valid bits of the verified mask,
-  or **`Endings n/a`** when the archive cannot be trusted.
-- The gallery now has **six rows** — `CHORUS`, `ECHO`, `SILENCE`,
-  `NIGHT WATCH`, `REMEMBRANCE`, `DAYBREAK` — at `y = 62 + 19*i`
-  (row 6 at y157, its label at y163). The locked-row notice band moved
-  from y160 to **y178 (text y179)** so the sixth row fits inside the
-  320×240 panel with the frame at y196.
-- Controls are unchanged: arrows move (wrap at both ends, 5 ↔ 0),
+  **`Endings n/7`** since 14.2, counted from the valid bits of the
+  verified mask, or **`Endings n/a`** when the archive cannot be trusted.
+- The gallery has **seven rows** since 14.2 — `CHORUS`, `ECHO`,
+  `SILENCE`, `NIGHT WATCH`, `REMEMBRANCE`, `DAYBREAK`, `TIDELIGHT` —
+  first row at y54 with a 17-pixel pitch (row 7 at y156) and a dedicated
+  15-pixel highlight; the notice band stays at **y178 (text y179)**,
+  clear of every row, with the frame at y196. (Phase 11 placed six rows
+  at `y = 62 + 19*i` with the band moved from y160.)
+- Controls are unchanged: arrows move (wrap at both ends, 6 ↔ 0),
   `2nd`/`ENTER` opens an unlocked row (read-only archived view) or
   shows `Not yet discovered` on a locked row, `DEL`/`CLEAR` returns to
   the title with **Endings** selected, and returning from an archived
@@ -125,15 +142,20 @@ The Phase 13 Glass Song (progress bit 7, `SHOAL_RESONANCE`) is
 deliberately **not** a sixth condition: `daybreak_ready()` reads the
 same five Phase 11 facts as before and ignores resonance entirely, so
 singing or not singing the song can neither unlock nor block DAYBREAK.
+Phase 14 keeps it that way — resonance (with Morrow) decides between
+TIDELIGHT and DAYBREAK only, and `daybreak_ready()` itself is untouched.
 
-## Tests (61 groups, 2,724 cold paints)
+## Tests (68 groups, 2,778 cold paints)
 
 All 45 Phase 10 groups were preserved; four groups were added below
 (Phase 12 later grew the suite to 55 groups and 2,651 cold paints —
 see [SHOAL.md](SHOAL.md); Phase 13 grew it to 61 groups and 2,724
 cold paints, with `resonance_rules` replaying every ending through the
 real final choice with progress bit 7 set and confirming
-`daybreak_ready` still ignores it — see [RESONANCE.md](RESONANCE.md)):
+`daybreak_ready` still ignores it — see [RESONANCE.md](RESONANCE.md);
+Phase 14 grew it to 68 groups and 2,778 cold paints with the Tidelight
+rule, route, priority, combination, archive, gallery and view groups —
+see [TIDELIGHT.md](TIDELIGHT.md)):
 
 - **`daybreak_rules`** — the full decision matrix through the real
   TALK interaction (all five → DAYBREAK, Stay → WATCH, each single
@@ -147,14 +169,15 @@ real final choice with progress bit 7 set and confirming
   chimes, four caches and five spares verified; the final choice
   changes no Player byte; the ending lands in the archive as bit 5; the
   mid-route checkpoint still loads.
-- **`daybreak_archive`** — all six ids record to mask `0x3f`, old
-  `0x1f`/`0x0f` records load unchanged, bits 6–7 invalid, ids ≥ 6
+- **`daybreak_archive`** — all seven ids record to mask `0x7f`
+  (Phase 14; `test_fifth`/`test_daybreak` grew with it), old
+  `0x3f`/`0x1f`/`0x0f` records load unchanged, bit 7 invalid, ids ≥ 7
   rejected without writing, idempotence, a failed DAYBREAK write sets
   no bit and retries, sequence wrap, backup recovery and ambiguous
   ordering still fail closed with bit 5 in the union, and a checkpoint
   round-trip never touches the mask.
-- **`daybreak_view`** — the renderer: `Endings n/6` and `n/a`, six
-  labels, row 6 selectable with wrap at both ends, the highlight bar
+- **`daybreak_view`** — the renderer: `Endings n/7` and `n/a`, seven
+  labels, rows selectable with wrap at both ends, the highlight bar
   and label, locked styling (dim, unopenable), the same neutral art
   live and archived with only the caption differing, the notice band at
   its new y, and every incremental step (moving onto/off row 6, opening

@@ -100,6 +100,11 @@ bool daybreak_ready(const Player *player);
    all three Echoes carried, Tideglass worn, resonance not yet sung.
    Pure and NULL-safe: it reads only the Player and never writes. */
 bool resonance_ready(const Player *player);
+/* Phase 14: the seventh ending. Every precondition of Daybreak, plus
+   Morrow kept alive and the resonance found; the optional parts stay
+   optional. Pure and NULL-safe: it reads only the Player and never
+   writes. */
+bool tidelight_ready(const Player *player);
 bool can_stand(uint8_t room, int x, int y);
 bool locked(uint8_t dir);
 

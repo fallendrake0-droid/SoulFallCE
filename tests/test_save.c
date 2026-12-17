@@ -608,9 +608,14 @@ void test_archive(void) {
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_DAMAGED);
     vars[2].data[2] = 1;
-    vars[2].data[4] = 0x40; /* bit 6: bits 6..7 stay reserved */
+    vars[2].data[4] = 0x80; /* bit 7: still reserved after Phase 14 */
     fix_crc(2);
     assert(archive_load(&mask) == ARCHIVE_DAMAGED);
+    /* Phase 14: bit 6 alone is the TIDELIGHT bit and loads like any
+       other valid ending mask. */
+    vars[2].data[4] = 0x40;
+    fix_crc(2);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x40);
     /* Phase 11: bit 5 is DAYBREAK, so a pre-11.2 mask of 0x1f loads
        unchanged — old records stay readable. */
     vars[2].data[4] = 0x1f;
@@ -831,14 +836,15 @@ void test_progress(void) {
 }
 
 /* Phase 8: the fifth archive bit, grown again in Phase 11 to the
-   sixth (DAYBREAK). Format and record stay exactly seven bytes; only
-   the valid mask grows: 0x0f -> 0x1f -> 0x3f. */
+   sixth (DAYBREAK) and in Phase 14 to the seventh (TIDELIGHT). Format
+   and record stay exactly seven bytes; only the valid mask grows:
+   0x0f -> 0x1f -> 0x3f -> 0x7f. */
 void test_fifth(void) {
     uint8_t mask = 0;
     unsigned before;
-    static const uint8_t bad_bits[3] = {0x40, 0x80, 0xc0};
+    static const uint8_t bad_bits[2] = {0x80, 0xc0};
 
-    /* All six ids write and read back through the real API. */
+    /* All seven ids write and read back through the real API. */
     memset(vars, 0, sizeof vars);
     for (uint8_t id = 0; id < ENDING_COUNT; ++id) {
         assert(archive_record(id, &mask));
@@ -862,8 +868,12 @@ void test_fifth(void) {
     put_record(2, 0, BIT(DAYBREAK));
     assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(DAYBREAK));
 
-    /* Bits 6..7 remain invalid on read. */
-    for (uint8_t i = 0; i < 3; ++i) {
+    /* Phase 14: bit 6 alone is TIDELIGHT and loads like any valid
+       mask; bit 7 - alone or paired with bit 6 - stays invalid. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, 0x40);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x40);
+    for (uint8_t i = 0; i < 2; ++i) {
         memset(vars, 0, sizeof vars);
         put_record(2, 0, BIT(CHORUS));
         vars[2].data[4] = bad_bits[i];
@@ -872,7 +882,8 @@ void test_fifth(void) {
     }
 
     /* Id ENDING_COUNT and above never reach storage (Phase 11: id 5
-       is DAYBREAK and belongs to an ending). */
+       is DAYBREAK and Phase 14: id 6 is TIDELIGHT; both belong to
+       endings, so ENDING_COUNT is the first rejected id). */
     memset(vars, 0, sizeof vars);
     put_record(2, 0, BIT(CHORUS));
     before = writes;
@@ -993,28 +1004,32 @@ void test_charm_save(void) {
     puts("ok: old charm records, Tideglass round-trip, missing-Echo and id rejection, archive untouched");
 }
 
-/* Phase 11: the sixth archive bit through the real storage API. All
-   six ids record into the same seven-byte format, old masks load
-   unchanged, ids at or above ENDING_COUNT never write, a failed
-   Daybreak write sets no bit, and wrap, backup, ambiguity and the
-   checkpoint stay exactly as they were. */
+/* Phase 11: the sixth archive bit through the real storage API, grown
+   again in Phase 14 to the seventh (TIDELIGHT). All seven ids record
+   into the same seven-byte format, old masks load unchanged, ids at or
+   above ENDING_COUNT never write, a failed Daybreak write sets no bit,
+   and wrap, backup, ambiguity and the checkpoint stay exactly as they
+   were. */
 void test_daybreak(void) {
     uint8_t mask = 0;
     unsigned before;
     Player loaded;
-    static const uint8_t bad[3] = {0x40, 0x80, 0xc0};
+    static const uint8_t bad[2] = {0x80, 0xc0};
 
-    /* All six ids record; the final mask is exactly 0x3f. */
+    /* All seven ids record; the final mask is exactly 0x7f. */
     memset(vars, 0, sizeof vars);
     for (uint8_t id = 0; id < ENDING_COUNT; ++id) {
         assert(archive_record(id, &mask));
         assert(mask & BIT(id));
     }
-    assert(mask == 0x3f && mask == ARCHIVE_VALID_MASK);
+    assert(mask == 0x7f && mask == ARCHIVE_VALID_MASK);
     assert(archive_load(&mask) == ARCHIVE_READY && (mask & BIT(DAYBREAK)));
-    /* Idempotent: Daybreak is already recorded, so no write. */
+    assert(mask & BIT(TIDELIGHT));
+    /* Idempotent: Daybreak and Tidelight are already recorded, so no
+       write. */
     before = writes;
     assert(archive_record(DAYBREAK, &mask) && writes == before);
+    assert(archive_record(TIDELIGHT, &mask) && writes == before);
 
     /* Old masks load unchanged: 10.2's five-bit record and 7.2's
        four-bit record, with no migration. */
@@ -1026,8 +1041,12 @@ void test_daybreak(void) {
     put_record(2, 9, 0x0f);
     assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x0f);
 
-    /* Bits 6 and 7 - alone or together - stay invalid on read. */
-    for (uint8_t i = 0; i < 3; ++i) {
+    /* Phase 14: bit 6 alone is TIDELIGHT and loads; bits 7 and 6+7
+       - alone or together - stay invalid on read. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, 0x40);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x40);
+    for (uint8_t i = 0; i < 2; ++i) {
         memset(vars, 0, sizeof vars);
         put_record(2, 0, BIT(CHORUS));
         vars[2].data[4] = bad[i];
@@ -1104,4 +1123,145 @@ void test_daybreak(void) {
     memset(vars, 0, sizeof vars);
     game_init();
     puts("ok: six-bit archive, old masks, reserved bits, id bounds, failed Daybreak write, wrap, backup, checkpoint independence");
+}
+
+/* Phase 14: the seventh archive bit through the real storage API.
+   Tidelight records into the same seven-byte format 1 record under
+   the same AppVar names, old handcrafted fixtures load with their
+   exact masks, bit 7 stays rejected while bit 6 is now a real ending,
+   and neither the checkpoint slots nor any Player byte ever share
+   state with the archive. */
+void tidelight_archive(void) {
+    uint8_t mask = 0;
+    unsigned before;
+    Player loaded, before_p;
+
+    /* Tidelight alone records into the same seven-byte format 1
+       record; the checkpoint slot never moves. */
+    memset(vars, 0, sizeof vars);
+    vars[0].exists = true;
+    vars[0].size = 18;
+    memset(vars[0].data, 0x5a, 18);
+    before_p = game.p;
+    before = writes;
+    assert(archive_record(TIDELIGHT, &mask));
+    assert(writes == before + 1);
+    assert(mask == BIT(TIDELIGHT) && mask == 0x40);
+    assert(vars[2].exists && vars[2].size == 7);
+    assert(vars[2].data[0] == 'S' && vars[2].data[1] == 'E' &&
+           vars[2].data[2] == 1 && vars[2].data[4] == 0x40);
+    assert(vars[0].exists && vars[0].size == 18 &&
+           vars[0].data[0] == 0x5a && vars[0].data[17] == 0x5a);
+    assert(!memcmp(&before_p, &game.p, sizeof before_p));
+
+    /* Idempotent: already recorded in a verified copy, no write. */
+    before = writes;
+    assert(archive_record(TIDELIGHT, &mask) && writes == before);
+    assert(mask == BIT(TIDELIGHT));
+
+    /* Id ENDING_COUNT (7) and above never reach storage. */
+    before = writes;
+    mask = 0x5a;
+    assert(!archive_record(ENDING_COUNT, &mask) && writes == before &&
+           mask == 0x5a);
+
+    /* Bit 7 alone is still rejected on read; bit 6 alone is the
+       Tidelight bit and loads like any other valid ending mask. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(CHORUS));
+    vars[2].data[4] = 0x80;
+    fix_crc(2);
+    assert(archive_load(&mask) == ARCHIVE_DAMAGED && mask == 0);
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, 0x40);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x40);
+
+    /* Handcrafted old fixtures with valid checksums: 7.2's four-bit
+       record, 10.2's five-bit record and Phase 11's six-bit record
+       all load with their exact masks - one-way extension, no
+       migration, and the old bit meanings never moved. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 9, 0x0f);
+    put_record(3, 10, 0x0f);
+    assert(archive_load(&mask) == ARCHIVE_READY && mask == 0x0f);
+    memset(vars, 0, sizeof vars);
+    put_record(2, 9, 0x1f);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x1f);
+    memset(vars, 0, sizeof vars);
+    put_record(2, 9, 0x3f);
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == 0x3f);
+
+    /* Growing through every id keeps each earlier bit and ends at
+       exactly the seven-bit mask. */
+    memset(vars, 0, sizeof vars);
+    mask = 0;
+    for (uint8_t id = 0; id <= DAYBREAK; ++id) {
+        assert(archive_record(id, &mask));
+        assert(mask == (uint8_t)((1u << (id + 1)) - 1));
+    }
+    assert(archive_record(TIDELIGHT, &mask) && mask == 0x7f);
+    assert(mask == ARCHIVE_VALID_MASK);
+
+    /* A failed Tidelight write sets no bit and touches no storage;
+       the retry (the ending screen's DEL) succeeds. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(DAYBREAK));
+    mask = BIT(DAYBREAK);
+    before = writes;
+    fail_open = true;
+    assert(!archive_record(TIDELIGHT, &mask) && writes == before &&
+           !(mask & BIT(TIDELIGHT)));
+    fail_open = false;
+    assert(archive_record(TIDELIGHT, &mask) && (mask & BIT(TIDELIGHT)));
+    assert(archive_load(&mask) == ARCHIVE_READY &&
+           mask == (BIT(DAYBREAK) | BIT(TIDELIGHT)));
+
+    /* Sequence wrap with Tidelight in play: serial 255 -> 0 picks the
+       newer copy. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 255, BIT(TIDELIGHT));
+    mask = BIT(TIDELIGHT);
+    assert(archive_record(CHORUS, &mask));
+    assert(vars[3].exists && vars[3].data[3] == 0);
+    assert(archive_load(&mask) == ARCHIVE_READY &&
+           mask == (BIT(TIDELIGHT) | BIT(CHORUS)));
+
+    /* Ambiguous ordering fails closed with the union of both masks,
+       Tidelight bit included, and refuses to write. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 4, BIT(TIDELIGHT));
+    put_record(3, 4, BIT(CHORUS));
+    before = writes;
+    mask = 0;
+    assert(archive_load(&mask) == ARCHIVE_IO_ERROR &&
+           mask == (BIT(TIDELIGHT) | BIT(CHORUS)));
+    mask = 0x5a;
+    assert(!archive_record(WATCH, &mask) && writes == before && mask == 0x5a);
+
+    /* Backup recovery keeps the Tidelight bit: one damaged copy
+       leaves the other record as the truth. */
+    memset(vars, 0, sizeof vars);
+    put_record(2, 0, BIT(TIDELIGHT));
+    put_record(3, 1, BIT(TIDELIGHT));
+    assert(archive_load(&mask) == ARCHIVE_READY && mask == BIT(TIDELIGHT));
+    vars[3].data[4] ^= 0x40;
+    assert(archive_load(&mask) == ARCHIVE_RECOVERED && mask == BIT(TIDELIGHT));
+
+    /* The archive and the checkpoint never share state: a save
+       round-trip leaves the mask byte-for-byte alone, and no archive
+       write ever changes a Player byte. */
+    memset(vars, 0, sizeof vars);
+    mask = BIT(TIDELIGHT);
+    new_game();
+    game.p.progress |= MEMORY_FLAGS;
+    before_p = game.p;
+    assert(save_write(&game.p));
+    assert(mask == BIT(TIDELIGHT));
+    assert(!memcmp(&before_p, &game.p, sizeof before_p));
+    assert(save_load(&loaded) == READY);
+    assert(mask == BIT(TIDELIGHT));
+
+    memset(vars, 0, sizeof vars);
+    game_init();
+    puts("ok: seventh bit, bit6 valid/bit7 rejected, old fixtures, id bounds, failed write, wrap, backup, checkpoint independence");
 }

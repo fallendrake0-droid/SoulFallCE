@@ -72,6 +72,9 @@ def main():
     # Phase 13: the Resonance report documents the Glass Song puzzle,
     # its transient sequence and the permanent bit-7 reward.
     files["docs/RESONANCE.md"] = Path("docs/RESONANCE.md").read_bytes()
+    # Phase 14: the Tidelight report documents the seventh ending, its
+    # seven conditions, the seven-row gallery and the seven-bit archive.
+    files["docs/TIDELIGHT.md"] = Path("docs/TIDELIGHT.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

@@ -21,12 +21,14 @@ enum ArchiveStatus {
    bits only ever grow, so the union is still truthful). */
 uint8_t archive_load(uint8_t *ending_mask);
 
-/* The six valid ending bits (0..5) of format 1: ids 0..4 keep their
-   pre-11.2 meanings and id 5 is DAYBREAK. Records written by 1.0-7.2
-   carry only bits 0..3 and stay valid; bits 6..7 are rejected. */
-#define ARCHIVE_VALID_MASK 0x3f
+/* The seven valid ending bits (0..6) of format 1: ids 0..4 keep their
+   pre-11.2 meanings, id 5 is DAYBREAK and id 6 is TIDELIGHT (Phase 14).
+   Records written by 1.0-7.2 carry only bits 0..3 and stay valid; bit 7
+   is rejected everywhere, so no pre-14.2 record can be mistaken for a
+   completion the archive never verified. */
+#define ARCHIVE_VALID_MASK 0x7f
 
-/* Persist one ending (0..5). Idempotent when already unlocked; on any
+/* Persist one ending (0..6). Idempotent when already unlocked; on any
    failure *ending_mask is left untouched and false is returned, so a
    failed write never marks an ending as archived. On success *ending_mask
    holds the verified record read back from storage. */

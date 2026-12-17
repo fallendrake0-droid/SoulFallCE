@@ -11,6 +11,12 @@ ending ids, `daybreak_ready`'s five conditions, the optional Morrow
 encounter, the 18-byte checkpoint and the six-bit archive — is
 unchanged.
 
+**Version 14.2** then builds on the song: the resonance bit, together
+with Morrow spared, becomes the pair of conditions that lifts the final
+choice to the new seventh ending **TIDELIGHT**. The reward, the
+puzzle and every Phase 13 rule stay exactly as they are — see
+[TIDELIGHT.md](TIDELIGHT.md).
+
 ## The three stations
 
 Glass Shoal gains three `Stamp`s, appended after the existing scenery
@@ -151,25 +157,31 @@ and every scenery stamp are untouched.
 
 ## Endings, archive and DAYBREAK
 
-All six endings are unchanged and `ENDING_COUNT` stays 6;
-`ARCHIVE_VALID_MASK` stays `0x3f` with its seven-byte record;
-`daybreak_ready()` still reads exactly the five Phase 11 conditions
-and **ignores resonance** — the Glass Song is never a DAYBREAK
-requirement and never a hindrance. Every ending was replayed through
-the real final choice with bit 7 set: DAYBREAK, WATCH, REMEMBRANCE,
-ECHO, SILENCE and CHORUS all answer exactly as before.
+All six older endings keep their exact meanings; Phase 14 appends
+**TIDELIGHT** (id 6, `ENDING_COUNT` 7, `ARCHIVE_VALID_MASK` `0x7f`,
+the same seven-byte record) whose conditions are Daybreak's five
+**plus** Morrow spared **plus** this resonance — so the Glass Song now
+contributes to one ending without ever becoming a DAYBREAK
+requirement. `daybreak_ready()` still reads exactly the five Phase 11
+conditions and **ignores resonance**. Every ending was replayed
+through the real final choice with bit 7 set: DAYBREAK, WATCH,
+REMEMBRANCE, ECHO, SILENCE and CHORUS all answer exactly as before,
+and full completion now answers TIDELIGHT.
 
-## Tests (61 groups, 2,724 cold paints)
+## Tests (68 groups, 2,778 cold paints)
 
 The 55 Phase 12 groups are preserved untouched (one mandated pin
 update: the progress-byte sweep's `0x7f` expectation became `0xff`
-now that bit 7 is legal with its prerequisites). Six new groups:
+now that bit 7 is legal with its prerequisites). Six new groups
+(Phase 14 later grew the suite to 68 groups and 2,778 cold paints
+with the seven Tidelight groups — see [TIDELIGHT.md](TIDELIGHT.md)):
 
 - **`resonance_rules`** — the runtime bit contract beside the static
   asserts, `resonance_ready` over all eight Echo combinations ×
   Morrow states × charm × room × already-sung, purity (no Player
   writes), NULL, and the real final-choice matrix with bit 7 for all
-  six endings plus `daybreak_ready` with and without the flag;
+  seven endings (Phase 14 grew it from six) plus `daybreak_ready` with
+  and without the flag;
 - **`resonance_sequence`** — real field interactions: wrong-order
   scatters, one-step advances, restart-at-Keel, fail-closed
   prerequisites with the messages, charm switching mid-sequence,

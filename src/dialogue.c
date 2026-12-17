@@ -240,15 +240,18 @@ void talk_step(uint8_t press) {
         if (!game.row) game.p.letter = CARRIED;
         say("Pip", MOTH, game.row ? "I'll keep it above the foam." : "Careful of the ink.\nIt's blackberry.");
     } else if (choice == FINAL) {
-        /* Stay always watches; ringing prefers Daybreak when every one
-           of its five preconditions holds, then the fifth ending when
-           all three memories were found and every story keeper was
-           spared; otherwise the original four outcomes are unchanged.
-           Phase 12: every keeper test reads STORY_KEEPERS (the five
+        /* Stay always watches; ringing prefers Tidelight when every one
+           of its seven preconditions holds, then Daybreak when every
+           one of its five holds, then the fifth ending when all three
+           memories were found and every story keeper was spared;
+           otherwise the original four outcomes are unchanged.
+           The story keeper tests read STORY_KEEPERS (the five
            original bits) so the optional Morrow spare can neither
-           block nor change any of the six endings. */
+           block nor change any of the six older endings; only the
+           Tidelight branch ever asks for Morrow and the resonance. */
         uint8_t story = (uint8_t)(game.p.spared & STORY_KEEPERS);
         if (game.row) game.ending = WATCH;
+        else if (tidelight_ready(&game.p)) game.ending = TIDELIGHT;
         else if (daybreak_ready(&game.p)) game.ending = DAYBREAK;
         else if ((game.p.progress & MEMORY_FLAGS) == MEMORY_FLAGS &&
                  story == STORY_KEEPERS) game.ending = REMEMBRANCE;
