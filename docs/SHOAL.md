@@ -162,7 +162,11 @@ record and the archive (six bits after Phase 13, seven since Phase 14)
 are untouched by the song. Full details, including
 the one-way save compatibility, are in [RESONANCE.md](RESONANCE.md).
 
-## Tests (68 groups, 2,778 cold paints)
+## Tests (70 groups, 2,778 cold paints)
+
+(Phase 15 grew the suite from 68 to 70 groups — the two audit-fix
+regression groups — with the cold-paint total unchanged; see
+[PLAYTEST_AUDIT.md](PLAYTEST_AUDIT.md))
 
 All 49 Phase 11 groups are preserved; six groups were added (the
 suite later grew to 55 with Phase 13, 61 with the Glass Song groups

@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "game.h"
 #include "art.h"
 #include "battle.h"
@@ -86,6 +87,13 @@ static void postmaster(void) {
 }
 
 static void chest(void) {
+    /* Only the four cache rooms hold a chest; a direct call with any
+       other room must not set a progress bit that is not a cache bit
+       (Phase 15: fail safe before computing BIT(room)). */
+    if (game.p.room >= ROOM_COUNT || !(CACHE_ROOMS & (uint8_t)BIT(game.p.room))) {
+        lamp("There is no chest here.");
+        return;
+    }
     uint8_t bit = (uint8_t)BIT(game.p.room);
     if (game.p.progress & bit) {
         lamp("Only crumbs and salt.");
@@ -207,16 +215,31 @@ void interact(uint8_t tile) {
     case PIP: mail(); break;
     case FEN: postmaster(); break;
     case CACHE: chest(); break;
-    case BOARD: say("Driftwood sign", SIGN, boards[game.p.room]); break;
+    case BOARD: {
+        /* boards[CROWN] is a designated hole (Bell Crown has no sign);
+           a direct call must not dereference it (Phase 15). */
+        const char *sign = game.p.room < ROOM_COUNT ? boards[game.p.room] : NULL;
+        if (sign) say("Driftwood sign", SIGN, sign);
+        else lamp("Nothing to read here.");
+        break;
+    }
     case SPRING:
         heal(30);
         say("Warm spring", WELL, "A bubble bursts on your nose.\nYour HP is full.");
         break;
     case RAIN: case BUDDING: case FLOWER: chime(tile); break;
     case POOL_KEEL: case POOL_LANTERN: case SHORE_DAWN: resonance(tile); break;
-    case KEEPER: keeper(rooms[game.p.room].keeper); break;
+    case KEEPER: {
+        uint8_t k = game.p.room < ROOM_COUNT ? rooms[game.p.room].keeper : KEEPERS;
+        if (k < KEEPERS) keeper(k);
+        else lamp("No one is here.");
+        break;
+    }
     case BELL:
-        if (!(game.p.cleared & BIT(VESPER))) lamp("Vesper holds the rope.");
+        /* The Tide Bell exists only in Bell Crown; a direct call
+           elsewhere must never open the final choice (Phase 15). */
+        if (game.p.room != CROWN) lamp("There is no bell here.");
+        else if (!(game.p.cleared & BIT(VESPER))) lamp("Vesper holds the rope.");
         else {
             say("Tide Bell", CHIME, "Return my voice and call the sun.\nOr light the tower and stay here\nto guide the boats by night.");
             game.talk.choice = FINAL;
@@ -224,6 +247,9 @@ void interact(uint8_t tile) {
         break;
     default: /* An open door is handled by world_step. */
         if (game.p.room == QUAY) lamp("Two voices open this lock.\nFind Briar south and Nib east.");
+        /* Each gated doorway names its own keeper: Bell Crown's east
+           landing waits on Vesper, never on Gale (Phase 15 fix). */
+        else if (game.p.room == CROWN) lamp("Vesper bars the east landing.");
         else lamp(game.p.room == LOCKS ? "Clack holds the key." : "Gale bars the stair.");
         break;
     }

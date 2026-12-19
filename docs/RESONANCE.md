@@ -168,7 +168,11 @@ through the real final choice with bit 7 set: DAYBREAK, WATCH,
 REMEMBRANCE, ECHO, SILENCE and CHORUS all answer exactly as before,
 and full completion now answers TIDELIGHT.
 
-## Tests (68 groups, 2,778 cold paints)
+## Tests (70 groups, 2,778 cold paints)
+
+(Phase 15 grew the suite from 68 to 70 groups — the two audit-fix
+regression groups — with the cold-paint total unchanged; see
+[PLAYTEST_AUDIT.md](PLAYTEST_AUDIT.md))
 
 The 55 Phase 12 groups are preserved untouched (one mandated pin
 update: the progress-byte sweep's `0x7f` expectation became `0xff`

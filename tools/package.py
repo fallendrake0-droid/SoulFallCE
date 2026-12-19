@@ -75,6 +75,7 @@ def main():
     # Phase 14: the Tidelight report documents the seventh ending, its
     # seven conditions, the seven-row gallery and the seven-bit archive.
     files["docs/TIDELIGHT.md"] = Path("docs/TIDELIGHT.md").read_bytes()
+    files["docs/PLAYTEST_AUDIT.md"] = Path("docs/PLAYTEST_AUDIT.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

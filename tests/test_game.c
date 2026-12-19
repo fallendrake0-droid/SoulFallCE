@@ -2875,6 +2875,89 @@ static void tidelight_combinations(void) {
     puts("ok: 4 charms x 3 difficulties x Morrow x resonance, Daybreak's five unchanged");
 }
 
+/* Phase 15, SF-15-001: every locked doorway names its own keeper.
+   Bell Crown's east landing waits on Vesper; before the fix it claimed
+   "Gale bars the stair." - wrong gate, wrong keeper. The three older
+   gates keep their exact messages, and the footer target for a locked
+   door stays the neutral "Locked gate". */
+static void locked_door_messages(void) {
+    static const struct {
+        uint8_t room, dir;
+        int x, y;
+        const char *page;
+    } gates[] = {
+        {CROWN, EAST, 245, 80, "Vesper bars the east landing."},
+        {STAIR, NORTH, 128, 12, "Gale bars the stair."},
+        {LOCKS, EAST, 245, 80, "Clack holds the key."},
+        {QUAY, NORTH, 128, 12, "Two voices open this lock.\nFind Briar south and Nib east."}
+    };
+    for (uint8_t i = 0; i < sizeof gates / sizeof gates[0]; ++i) {
+        game_init();
+        game.p = (Player){ .room = gates[i].room, .x = (uint8_t)gates[i].x,
+                           .y = (uint8_t)gates[i].y, .hp = 20, .stock = {1, 0} };
+        game.scene = FIELD;
+        game.row = 0;
+        game.redraw = FULL;
+        world_step(0, OK);
+        assert(game.scene == TALK);
+        assert(game.talk.page && !strcmp(game.talk.page, gates[i].page));
+        assert(strcmp(target_name((uint8_t)(EXIT_W + gates[i].dir)), "Locked gate") == 0);
+    }
+    /* Once Vesper is resolved the same doorway reads its destination. */
+    game_init();
+    game.p = (Player){ .room = CROWN, .x = 245, .y = 80, .hp = 20,
+                       .cleared = BIT(VESPER), .stock = {1, 0} };
+    assert(strcmp(target_name(EXIT_E), "Glass Shoal") == 0);
+    game_init();
+    puts("ok: each locked door names its own keeper, Crown included");
+}
+
+/* Phase 15, SF-15-002/003: prompt and interaction helpers fail safe
+   on direct invalid inputs - sealed exits (was rooms[255], UBSan
+   index out of bounds), unknown rooms, keeper-less rooms, the NULL
+   boards[CROWN] hole, a chest outside the four cache rooms and a
+   stray Tide Bell. nearby() never yields these pairs; the guards make
+   the helpers themselves safe. */
+static void invalid_input_safety(void) {
+    game_init();
+    game.p = (Player){ .room = BEACH, .x = 40, .y = 80, .hp = 20, .stock = {1, 0} };
+    assert(strcmp(target_name(EXIT_W), "Sealed door") == 0);
+    assert(strcmp(target_name(EXIT_S + 1), "Sealed door") == 0);
+    assert(strcmp(target_name(200), "Sealed door") == 0);
+    assert(target_name(EMPTY) && *target_name(EMPTY));
+    assert(strcmp(target_name(KEEPER), "Inspect") == 0);
+    game.p.room = 200;
+    assert(strcmp(target_name(EXIT_E), "Inspect") == 0);
+    assert(strcmp(target_name(EMPTY), "Inspect") == 0);
+
+    game_init();
+    game.p = (Player){ .room = CROWN, .x = 40, .y = 80, .hp = 20, .stock = {1, 0} };
+    interact(BOARD);
+    assert(game.scene == TALK && game.talk.page && *game.talk.page);
+
+    game_init();
+    game.p = (Player){ .room = BEACH, .x = 40, .y = 80, .hp = 20, .stock = {1, 0} };
+    interact(KEEPER);
+    assert(game.scene == TALK && game.talk.page &&
+           !strcmp(game.talk.page, "No one is here."));
+
+    game_init();
+    game.p = (Player){ .room = QUAY, .x = 40, .y = 80, .hp = 20, .stock = {1, 0} };
+    interact(CACHE);
+    assert(game.scene == TALK && game.p.progress == 0);
+
+    game_init();
+    game.p = (Player){ .room = BEACH, .x = 40, .y = 80, .hp = 20, .stock = {1, 0} };
+    interact(BELL);
+    assert(game.scene == TALK);
+    game.p.room = 200;
+    interact(BOARD);
+    assert(game.scene == TALK && game.talk.page && *game.talk.page);
+
+    game_init();
+    puts("ok: sealed exits, unknown rooms and stray tiles fail safely");
+}
+
 int main(void) {
     test_save();
     test_archive();
@@ -2925,6 +3008,8 @@ int main(void) {
     tidelight_route();
     tidelight_final_choice();
     tidelight_combinations();
+    locked_door_messages();
+    invalid_input_safety();
     charm_unlocks();
     charm_cycle();
     charm_combat();

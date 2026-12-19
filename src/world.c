@@ -354,11 +354,21 @@ const char *target_name(uint8_t tile) {
         "Read", "Pip", "Fen", "Rest", "Chest", "Rain", "Bud", "Flower",
         [MEMORY - BOARD] = "Memory"
     };
+    /* Phase 15: validate every input before indexing. The footer only
+       ever passes nearby() tiles, but a sealed direction, an unknown
+       room or a keeper-less room must still fail safely instead of
+       reading rooms[SEALED] or keeper_names[KEEPERS]. */
+    if (game.p.room >= ROOM_COUNT) return "Inspect";
     if (tile >= EXIT_W) {
-        uint8_t dir = tile - EXIT_W;
-        return locked(dir) ? "Locked gate" : rooms[rooms[game.p.room].exit[dir]].name;
+        uint8_t dir = (uint8_t)(tile - EXIT_W);
+        uint8_t to = dir <= SOUTH ? rooms[game.p.room].exit[dir] : SEALED;
+        if (to >= ROOM_COUNT) return "Sealed door";
+        return locked(dir) ? "Locked gate" : rooms[to].name;
     }
-    if (tile == KEEPER) return keeper_names[rooms[game.p.room].keeper];
+    if (tile == KEEPER) {
+        uint8_t k = rooms[game.p.room].keeper;
+        return k < KEEPERS ? keeper_names[k] : "Inspect";
+    }
     if (tile == BELL) return "Tide Bell";
     /* Phase 13: the three stations are named explicitly before the
        sparse names[] table, which only covers BOARD..MEMORY. */

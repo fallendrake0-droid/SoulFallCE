@@ -132,7 +132,11 @@ data, and none of the six older endings ever draws the pools.
 - No Phase 9–13 combat, movement or puzzle rule changed; `daybreak_ready`
   keeps its exact five requirements.
 
-## Tests (68 groups, 2,778 cold paints)
+## Tests (70 groups, 2,778 cold paints)
+
+(Phase 15 grew the suite from 68 to 70 groups — the two audit-fix
+regression groups — with the cold-paint total unchanged; see
+[PLAYTEST_AUDIT.md](PLAYTEST_AUDIT.md))
 
 All 61 Phase 13 groups are preserved untouched; Phase 14 adds seven:
 
