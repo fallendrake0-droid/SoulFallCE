@@ -53,6 +53,10 @@ static void paint(void) {
             state->p.progress = last->p.progress;
             state->p.tune = last->p.tune;
             state->shoal_step = last->shoal_step;
+            /* Phase 17: Fen's delivery lights the harbour behind his
+               text exactly like a chest or a chime — the field shows
+               it on return, never through the dialogue box. */
+            state->p.letter = last->p.letter;
             if (game.talk.face != WELL) state->p.hp = last->p.hp;
         }
     }
@@ -1975,6 +1979,195 @@ static void short_dodge(void) {
     paint();
 }
 
+/* Phase 17: every room glint, on only with its trigger, and the
+   delivery transition — each sequence cold-compared as a whole. */
+static void world_react_view(void) {
+    /* Wreck Beach: Pip glows only after the letter is delivered. A
+       background pebble shares the star's box, so count the delta. */
+    start();
+    paint();
+    near_tile(BEACH, PIP);
+    paint();
+    unsigned before = box_count(SUN, 164, 102, 173, 111);
+    game.p.letter = DELIVERED;
+    game.redraw = FULL;
+    paint();
+    unsigned lit = box_count(SUN, 164, 102, 173, 111);
+    assert(lit >= 9 && lit - before >= 7);
+    compare();
+
+    /* Lamplow: Fen and both pier lamps light together. */
+    start();
+    near_tile(QUAY, FEN);
+    paint();
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] != SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 136] != SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 184] != SUN);
+    game.p.letter = DELIVERED;
+    game.redraw = FULL;
+    paint();
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] == SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 136] == SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 184] == SUN);
+    compare();
+
+    /* Bellwood: the great tree after all three notes. */
+    start();
+    near_tile(WOOD, BOARD);
+    paint();
+    assert(lcd[34 * GFX_LCD_WIDTH + 64] != SUN);
+    game.p.tune = 3;
+    game.redraw = FULL;
+    paint();
+    assert(lcd[34 * GFX_LCD_WIDTH + 64] == SUN);
+    compare();
+
+    /* Ink Grotto: the pool glints once the Lens is taken. */
+    start();
+    near_tile(GROTTO, CACHE);
+    paint();
+    assert(lcd[76 * GFX_LCD_WIDTH + 144] != SUN);
+    game.p.progress |= BIT(GROTTO);
+    game.redraw = FULL;
+    paint();
+    assert(lcd[76 * GFX_LCD_WIDTH + 144] == SUN);
+    compare();
+
+    /* Wind Stair: the white feather once Gale is resolved. */
+    start();
+    near_tile(STAIR, CACHE);
+    paint();
+    assert(lcd[50 * GFX_LCD_WIDTH + 136] != IVORY);
+    game.p.cleared |= BIT(GALE);
+    game.redraw = FULL;
+    paint();
+    assert(lcd[50 * GFX_LCD_WIDTH + 136] == IVORY);
+    compare();
+
+    /* Bell Crown: the bell star once Vesper is resolved. */
+    start();
+    near_tile(CROWN, KEEPER);
+    paint();
+    assert(lcd[42 * GFX_LCD_WIDTH + 152] != SUN);
+    game.p.cleared |= BIT(VESPER);
+    game.redraw = FULL;
+    paint();
+    assert(lcd[42 * GFX_LCD_WIDTH + 152] == SUN);
+    compare();
+
+    /* The delivery itself: light appears on closing the text, exactly
+       like a chest or a chime, and never through the dialogue box. */
+    start();
+    game.settings = INSTANT;
+    near_tile(QUAY, FEN);
+    game.p.letter = CARRIED;
+    paint();
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] != SUN);
+    press(OK); /* open and read */
+    assert(game.scene == TALK);
+    press(OK); /* Dear Dad */
+    press(OK); /* the Shell reward */
+    assert(game.scene == FIELD && game.p.letter == DELIVERED);
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] == SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 136] == SUN);
+    compare();
+
+    /* Room transitions never carry a glint across or lose one back. */
+    start();
+    near_tile(QUAY, BOARD); /* lands at (96,104), above the sign */
+    game.p.letter = DELIVERED;
+    paint();
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] == SUN);
+    /* Walk to the south door: right along the clear lane, down to the
+       threshold, one step across, and straight back up. */
+    for (int i = 0; i < 12; ++i) press(RIGHT);
+    for (int i = 0; i < 24; ++i) press(DOWN);
+    assert(game.p.room == QUAY && game.p.x == 120 && game.p.y == 152);
+    press(DOWN);
+    assert(game.p.room == WOOD);
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] != SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 136] != SUN);
+    assert(lcd[106 * GFX_LCD_WIDTH + 168] != SUN);
+    press(UP); /* straight back to town */
+    assert(game.p.room == QUAY && game.p.y == 152);
+    assert(lcd[74 * GFX_LCD_WIDTH + 120] == SUN);
+    assert(lcd[34 * GFX_LCD_WIDTH + 136] == SUN);
+    compare();
+
+    puts("ok: six room glints on trigger, off without it, delivery and transitions");
+}
+
+/* Phase 17: every new authored line fits the three-line box and the
+   x59..308 text column; driven pages render clear of the border and
+   the letter choice keeps its two halves apart. */
+static void story_panels_view(void) {
+    static const char *const lines[] = {
+        /* context boards */
+        "East gate stands open.",
+        "North gate is open.",
+        "One note still rings.",
+        "All three notes sung.",
+        "Chest stands open.",
+        "Gale's watch ends.",
+        /* defeated stones */
+        "Clack still counts.",
+        "Bell is silent.",
+        "Ink is dry.",
+        "Watch is over.",
+        "Stars are out.",
+        "Glass bird sleeps.",
+        /* spared follow-ups */
+        "Four locks counted.",
+        "Three voices hum.",
+        "You carried dawn.",
+        "Mail boat went.",
+        "Keel's light rides.",
+        "Pools sing back.",
+        /* letter follow-up */
+        "The harbour lamp burns.",
+        /* the new objective */
+        "Deliver the letter"
+    };
+    for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; ++i) {
+        size_t n = strlen(lines[i]);
+        assert(n <= 30);
+        /* x59 + width must stay inside the box's inner edge at 308. */
+        assert(gfx_GetStringWidth(lines[i]) <= 249);
+    }
+
+    /* A contextual page renders all three lines clear of the border. */
+    start();
+    game.settings = INSTANT;
+    near_tile(QUAY, FEN);
+    game.p.letter = CARRIED;
+    paint();
+    press(OK);
+    assert(game.scene == TALK); /* page one of two */
+    press(OK); /* the Shell reward: three full lines */
+    assert(game.scene == TALK);
+    assert(box_count(IVORY, 59, 181, 306, 189) > 10);   /* third line */
+    assert(box_count(IVORY, 308, 133, 320, 217) == 0);  /* never the rim */
+    press(OK);
+    assert(game.scene == FIELD);
+    compare();
+
+    /* Pip's choice keeps both halves legible and separated. */
+    start();
+    game.settings = INSTANT;
+    near_tile(BEACH, PIP);
+    paint();
+    press(OK);
+    assert(game.scene == TALK && game.talk.choice == LETTER &&
+           game.talk.shown == game.talk.length);
+    assert(box_count(SUN, 36, 191, 154, 209) > 100);   /* selected row */
+    assert(box_count(IVORY, 186, 197, 284, 205) > 10); /* the other row */
+    press(BACK); /* cancel without moving */
+    assert(game.scene == FIELD);
+    compare();
+
+    puts("ok: new story pages fit three lines, clear the border, choices stay apart");
+}
+
 static void combat_feedback(void) {
     start();
     new_game();
@@ -2125,6 +2318,8 @@ int main(void) {
     dialogue();
     combat_feedback();
     strike_alignment();
+    world_react_view();
+    story_panels_view();
     combat();
     return 0;
 }

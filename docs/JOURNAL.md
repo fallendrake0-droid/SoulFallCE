@@ -11,6 +11,8 @@ tables. Nothing about the eight-room world, the six endings, the ending
 archive, the checkpoints, the battle system, the movement or the world
 map changes.
 
+**Phase 17 note.** The journal's keeper rows, cache totals and Echo counts are unchanged; the new keeper follow-up lines live only in dialogue, and the counts they reference are the same ones this journal already displays.
+
 All numbers below come from the Debian host build. **No physical
 calculator and no TI-OS ROM were used**; see the unverified list at the
 end.

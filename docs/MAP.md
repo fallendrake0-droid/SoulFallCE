@@ -37,7 +37,7 @@ reachable only through this field-pause → map route — never from the
 title, dialogue, battle or Engine-test pauses. See
 [JOURNAL.md](JOURNAL.md) for every field the journal shows and why it
 is read-only; the map itself, its node table, locks, keeper lights and
-objective line are untouched from Phase 5.
+objective line are untouched from Phase 5. **Phase 17 addition —** the Lamplow objective reads `Deliver the letter` while Pip's letter is carried (before any other errand), then returns to the Phase 5 wording; no other room's objective changed, and the line still comes from the single `objective()` helper that the map, field footer and journal all share.
 
 The map is available **only** from the field pause menu. Dialogue,
 battle and Engine-test pauses keep their old two-row menus, and the map
@@ -196,7 +196,7 @@ clearance and objective on the real renderer).
 paints); every group above is preserved and `resonance_view` adds the
 Glass Song station frames (dormant, lit, sung), the clue and
 requirement dialogs, the HP meter and the journal Quiet/Sung line
-([RESONANCE.md](RESONANCE.md)).
+([RESONANCE.md](RESONANCE.md)). **Phase 17 tests.** The suite runs **88 groups** (2,916 cold paints) with the eight-room objective matrix and the state-dependent signs pinned; the Phase 5 map assertions above are unchanged.
 
 ## Known limitations
 

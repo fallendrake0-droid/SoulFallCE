@@ -188,6 +188,47 @@ static void feature(const Stamp *s, uint8_t keeper) {
     }
 }
 
+/* Phase 17: one state-derived glint per relevant feature, drawn with
+   the existing star and only from Player bytes — no timer, no new art,
+   no second progress copy. PIP, FEN and BELL already shine at y-6
+   through feature()'s generic star; their reaction sits at y-14. */
+static void glint(const Stamp *s) {
+    uint8_t room = game.p.room, k = s->kind;
+    int x = TILE_X(s) + 40; /* +32 field offset, +8 into the tile */
+    uint8_t y = TILE_Y(s) + 40;
+    switch (room) {
+    case BEACH:
+        if (k == PIP && game.p.letter == DELIVERED)
+            star(x, y - 14, SUN); /* Pip got his reply */
+        break;
+    case QUAY:
+        if (k == FEN && game.p.letter == DELIVERED)
+            star(x, y - 14, SUN); /* the post is done */
+        else if (k == COLUMN && game.p.letter == DELIVERED)
+            star(x, y - 6, SUN); /* the harbour lamps again */
+        break;
+    case WOOD:
+        if (k == TREES && !s->pos && game.p.tune == 3)
+            star(x + 24, y - 6, SUN); /* all three notes */
+        break;
+    case GROTTO:
+        if (k == WATER && s->pos == ((2 << 4) | 6) &&
+            (game.p.progress & BIT(GROTTO)))
+            star(x + 8, y + 4, SUN); /* the morning glints */
+        break;
+    case STAIR:
+        if (k == COLUMN && (game.p.cleared & BIT(GALE)))
+            star(x, y - 6, IVORY); /* the white feather */
+        break;
+    case CROWN:
+        if (k == BELL && (game.p.cleared & BIT(VESPER)))
+            star(x, y - 14, SUN); /* above the bell's shine */
+        break;
+    default:
+        break;
+    }
+}
+
 void hp_meter(int x, uint8_t y) {
     uint8_t hp = game.p.hp, cap = max_hp(&game.p);
     text(x, y, IVORY, "HP");
@@ -214,7 +255,10 @@ static void field_footer(uint8_t tile, bool full) {
 static void draw_world(void) {
     const Room *room = &rooms[game.p.room];
     ground(&themes[game.p.room]);
-    for (const Stamp *s = room->map; s->kind; ++s) feature(s, room->keeper);
+    for (const Stamp *s = room->map; s->kind; ++s) {
+        feature(s, room->keeper);
+        glint(s);
+    }
     for (uint8_t d = 0; d < 4; ++d) if (room->exit[d] != SEALED) door(d);
     rect(0, 0, 320, 23, INK);
     star(12, 11, GOLD);
@@ -273,7 +317,11 @@ bool stable_field(void) {
        text, so returning from that dialogue repaints the whole room.
        Phase 13: a Glass Song station changes its own light (and the
        reward changes the HP meter) behind its text, so it repaints too;
-       doorways keep their old stable answer. */
-    return prompt != MEMORY && (prompt < SPRING || prompt > FLOWER) &&
+       doorways keep their old stable answer. Phase 17: Fen delivers
+       the letter and lights the harbour behind his text, so his
+       prompt repaints as well; Pip's own glow can never change at
+       Pip, so his prompt stays stable. */
+    return prompt != MEMORY && prompt != FEN &&
+           (prompt < SPRING || prompt > FLOWER) &&
            (prompt < POOL_KEEL || prompt > SHORE_DAWN);
 }

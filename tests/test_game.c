@@ -3376,6 +3376,578 @@ static void attack_timeline(void) {
     puts("ok: exact limits, trust discounts, volley ticks and clean attack ends");
 }
 
+/* ---- Phase 17: world and story enhancement ---- */
+
+/* The current dialogue page, exactly. Pages never contain a form feed,
+   so the authored part and the revealed length must agree. */
+static void talk_is(const char *want) {
+    assert(game.scene == TALK);
+    assert(game.talk.length == strlen(want));
+    assert(!strncmp(game.talk.page, want, game.talk.length));
+}
+
+/* Drain a no-choice exchange: one OK per authored page. */
+static void talk_done(void) {
+    while (game.scene == TALK) tap(OK);
+}
+
+/* The authoritative objective for the current state: exact text, a
+   stable pointer for the map/journal identity contract, and at most
+   18 characters so "To do: " + text still ends inside the prompt. */
+static void goal(const char *want) {
+    const char *g = objective();
+    assert(!strcmp(g, want));
+    assert(g == objective() && strlen(g) <= 18);
+}
+
+static void objective_matrix(void) {
+    /* All eight rooms across every meaningful progression state. */
+    new_game();
+    goal("East to the locks");
+    game.p.letter = CARRIED;
+    goal("East to the locks");
+    game.p.letter = DELIVERED;
+    game.p.cleared = game.p.spared = ALL_KEEPERS;
+    goal("East to the locks");
+
+    game.p = (Player){0}; game.p.room = LOCKS;
+    goal("Meet Clack");
+    game.p.cleared = BIT(CLACK);
+    goal("East to Lamplow");
+    game.p.spared = BIT(CLACK);
+    goal("East to Lamplow");
+
+    game.p = (Player){0}; game.p.room = QUAY;
+    goal("South: Bellwood");
+    game.p.letter = CARRIED;
+    goal("Deliver the letter"); /* the hand-in wins while Fen is here */
+    game.p.letter = UNSENT;
+    game.p.cleared = BIT(NIB);
+    goal("South: Bellwood");
+    game.p.cleared = BIT(BRIAR);
+    goal("East: Ink Grotto");
+    game.p.cleared = BRANCHES;
+    goal("North: Wind Stair");
+    game.p.letter = CARRIED;
+    goal("Deliver the letter");
+    game.p.letter = DELIVERED;
+    goal("North: Wind Stair");
+
+    game.p = (Player){0}; game.p.room = WOOD;
+    goal("Read the sign");
+    game.p.tune = 1; goal("Ring Bud");
+    game.p.tune = 2; goal("Ring Flower");
+    game.p.tune = 3; goal("Wake Briar");
+    game.p.cleared = BIT(BRIAR); goal("North to town");
+    game.p.spared = BIT(BRIAR);  goal("North to town");
+
+    game.p = (Player){0}; game.p.room = GROTTO;
+    goal("Find Nib");
+    game.p.cleared = BIT(NIB); goal("West to town");
+
+    game.p = (Player){0}; game.p.room = STAIR;
+    goal("Meet Gale");
+    game.p.cleared = BIT(GALE); goal("Climb north");
+
+    game.p = (Player){0}; game.p.room = CROWN;
+    goal("Face Vesper");
+    game.p.cleared = BIT(VESPER); goal("Touch the Bell");
+    game.p.progress = SHOAL_RESONANCE; /* the song never redirects the bell */
+    goal("Touch the Bell");
+
+    game.p = (Player){0}; game.p.room = SHOAL;
+    goal("Meet Morrow");
+    game.p.cleared = BIT(MORROW); goal("West to Bell Crown");
+    game.p.spared = BIT(MORROW);
+    game.p.progress = (uint8_t)(CACHE_ROOMS | MEMORY_FLAGS | SHOAL_RESONANCE);
+    goal("West to Bell Crown");
+
+    game_init();
+    puts("ok: eight room objectives across keeper, letter, chime and optional states");
+}
+
+static void context_boards(void) {
+    static const char *const dodge_page =
+        "In a squall, move your gold soul\nbetween the red sparks.\nYou only need to outlast them.";
+    game_init(); new_game(); game.settings = INSTANT;
+
+    /* Wreck Beach: the controls sign is evergreen. */
+    game.p.room = BEACH;
+    interact(BOARD);
+    talk_is("Arrows to walk. 2nd to talk.\nCLEAR opens your pack and save.\nFind the east arrow to leave.");
+    talk_done();
+
+    /* Salt Locks: tutorial before, toll paid after; dodge page verbatim. */
+    game.p.room = LOCKS;
+    interact(BOARD);
+    talk_is("Try ACT and read the keeper.\nWhen all pips glow, try MERCY.");
+    tap(OK); talk_is(dodge_page); talk_done();
+    game.p.cleared = BIT(CLACK);
+    interact(BOARD);
+    talk_is("East gate stands open.");
+    talk_done();
+
+    /* Lamplow: four states of the gate note. */
+    game.p.room = QUAY; game.p.cleared = 0;
+    interact(BOARD);
+    talk_is("Two notes lift the north gate.\nEast: Nib in Ink Grotto.\nSouth: Briar in Bellwood.");
+    talk_done();
+    game.p.cleared = BIT(BRIAR);
+    interact(BOARD);
+    talk_is("One note still rings.");
+    talk_done();
+    game.p.cleared = BIT(NIB);
+    interact(BOARD);
+    talk_is("One note still rings.");
+    talk_done();
+    game.p.cleared = BRANCHES;
+    interact(BOARD);
+    talk_is("North gate is open.");
+    talk_done();
+
+    /* Bellwood: puzzle, then sung, then resolved. */
+    game.p.room = WOOD; game.p.cleared = 0; game.p.tune = 0;
+    interact(BOARD);
+    talk_is("To wake a tree, ring in order:\nRain, then Bud, then Flower.\nLook for R, B and F.");
+    talk_done();
+    game.p.tune = 3;
+    interact(BOARD);
+    talk_is("All three notes sung.");
+    talk_done();
+
+    /* Ink Grotto: the clue, then the looted chest. */
+    game.p.room = GROTTO; game.p.cleared = 0; game.p.tune = 0; game.p.progress = 0;
+    interact(BOARD);
+    talk_is("The lens in the north chest\nmakes a lamp burn hotter.\nChange charms in the pause menu.");
+    talk_done();
+    game.p.progress = BIT(GROTTO);
+    interact(BOARD);
+    talk_is("Chest stands open.");
+    talk_done();
+
+    /* Wind Stair: the carving, then the watch ended. */
+    game.p.room = STAIR; game.p.progress = 0;
+    interact(BOARD);
+    talk_is("A sailor carved these words:\n'Gale still waits on this stair.\nNobody told her the war is over.'");
+    talk_done();
+    game.p.cleared = BIT(GALE);
+    interact(BOARD);
+    talk_is("Gale's watch ends.");
+    talk_done();
+
+    /* Bell Crown has no sign, in every state. */
+    game.p.room = CROWN; game.p.cleared = 0;
+    interact(BOARD);
+    talk_is("Nothing to read here.");
+    talk_done();
+    game.p.cleared = BIT(VESPER);
+    interact(BOARD);
+    talk_is("Nothing to read here.");
+    talk_done();
+
+    /* Glass Shoal: the clue is byte-identical before and after the song. */
+    game.p.room = SHOAL; game.p.cleared = 0; game.p.progress = 0;
+    interact(BOARD);
+    talk_is("The pools hold what the tide\nforgot. Morrow keeps them.\nTwo pools and one pale shore.");
+    tap(OK);
+    talk_is("Keel first. Then Lantern.\nDawn is last. Wear Tideglass\nand let every Echo answer.");
+    talk_done();
+    game.p.progress = SHOAL_RESONANCE;
+    interact(BOARD);
+    talk_is("The pools hold what the tide\nforgot. Morrow keeps them.\nTwo pools and one pale shore.");
+    tap(OK);
+    talk_is("Keel first. Then Lantern.\nDawn is last. Wear Tideglass\nand let every Echo answer.");
+    talk_done();
+
+    /* Reading a sign never moves a byte — twice. */
+    Player before = game.p;
+    interact(BOARD); talk_done();
+    interact(BOARD); talk_done();
+    assert(!memcmp(&before, &game.p, sizeof before));
+
+    game_init();
+    puts("ok: context-aware signs in every state, fresh texts preserved, Crown hole intact");
+}
+
+static void keeper_followups(void) {
+    static const uint8_t kroom[KEEPERS] = {LOCKS, WOOD, GROTTO, STAIR, CROWN, SHOAL};
+    static const char *const after_more[KEEPERS] = {
+        "Four locks counted.",
+        "Three voices hum.",
+        "You carried dawn.",
+        "Mail boat went.",
+        "Keel's light rides.",
+        "Pools sing back."
+    };
+    static const char *const stones[KEEPERS] = {
+        "Clack still counts.",
+        "Bell is silent.",
+        "Ink is dry.",
+        "Watch is over.",
+        "Stars are out.",
+        "Glass bird sleeps."
+    };
+    game_init(); new_game(); game.settings = INSTANT;
+    for (uint8_t id = 0; id < KEEPERS; ++id) {
+        /* Spared with the milestone: the established line, then the
+           contextual page, then silence. */
+        new_game();
+        game.p.room = kroom[id];
+        game.p.cleared = game.p.spared = (uint8_t)BIT(id);
+        switch (id) {
+        case CLACK:  game.p.progress = CACHE_ROOMS; break;
+        case BRIAR:  game.p.progress = MEMORY_FLAGS; break;
+        case NIB:    game.p.progress = MEMORY_DAWN; break;
+        case GALE:   game.p.letter = DELIVERED; break;
+        case VESPER: game.p.progress = MEMORY_KEEL; break;
+        default:     game.p.progress = SHOAL_RESONANCE; break;
+        }
+        interact(KEEPER);
+        assert(game.talk.speaker == keeper_names[id]);
+        talk_is(enemies[id].after);
+        assert(game.talk.more && !strcmp(game.talk.more, after_more[id]));
+        tap(OK);
+        talk_is(after_more[id]);
+        assert(!game.talk.more);
+        talk_done();
+
+        /* Spared without the milestone: only page one. */
+        new_game();
+        game.p.room = kroom[id];
+        game.p.cleared = game.p.spared = (uint8_t)BIT(id);
+        interact(KEEPER);
+        talk_is(enemies[id].after);
+        assert(!game.talk.more);
+        tap(OK);
+        assert(game.scene == FIELD);
+
+        /* Defeated: a stone of its own, never a reconciliation and
+           never the spared line. */
+        new_game();
+        game.p.room = kroom[id];
+        game.p.cleared = (uint8_t)BIT(id);
+        interact(KEEPER);
+        talk_is(stones[id]);
+        assert(strcmp(stones[id], enemies[id].after) != 0);
+        tap(OK);
+        assert(game.scene == FIELD);
+
+        /* Re-reading the stone and the spare never moves a byte. */
+        Player before = game.p;
+        interact(KEEPER); tap(OK); assert(game.scene == FIELD);
+        interact(KEEPER); tap(OK); assert(game.scene == FIELD);
+        assert(!memcmp(&before, &game.p, sizeof before));
+    }
+    game_init();
+    puts("ok: six spared follow-ups, six distinct stones and read-only keeper rereads");
+}
+
+static void pip_fen_reactions(void) {
+    game_init(); new_game(); game.settings = INSTANT;
+
+    /* Pip: the offer and its accepted reply keep their exact pages. */
+    game.p.room = BEACH;
+    interact(PIP);
+    assert(game.talk.choice == LETTER);
+    talk_is("Your lamp is dry on the inside!\nTake my letter to Fen in town?\nMy wings won't do another trip.");
+    assert(!game.talk.more);
+    tap(OK); /* Take it */
+    assert(game.p.letter == CARRIED);
+    talk_is("Careful of the ink.\nIt's blackberry.");
+    tap(OK);
+    assert(game.scene == FIELD);
+    interact(PIP);
+    talk_is("Fen wears a green cap.\nIt used to be my whole tent.");
+    tap(OK);
+    assert(game.scene == FIELD);
+
+    /* Delivered: the reply and nothing else. */
+    game.p.letter = DELIVERED;
+    interact(PIP);
+    talk_is("A reply! In a bottle!\nIt's a drawing of two tents.");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(game.scene == FIELD);
+    Player pip_before = game.p;
+    interact(PIP); talk_done();
+    assert(!memcmp(&pip_before, &game.p, sizeof pip_before));
+
+    /* Fen: the waiting text, then the delivery with its exact reward. */
+    new_game();
+    game.p.room = QUAY;
+    interact(FEN);
+    talk_is("I've written to every ship.\nNobody's seen my little Pip.\nDid you check the beach?");
+    tap(OK);
+    assert(game.scene == FIELD);
+    game.p.letter = CARRIED;
+    interact(FEN);
+    talk_is("'Dear Dad, I made it ashore.'\nThat's all it says.\nThat's all I needed.");
+    assert(game.p.letter == DELIVERED && game.p.charm == SHELL);
+    assert(!game.talk.more); /* no Lantern memory yet */
+    tap(OK);
+    talk_is("Take my Shell charm.\nIt takes one sting out of a hit.\nHere. I've tied it on.");
+    tap(OK);
+    assert(game.scene == FIELD);
+    interact(FEN);
+    talk_is("Do you think a moth would like\na house with a lighthouse view?");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(game.scene == FIELD);
+    game.p.progress = MEMORY_LANTERN;
+    interact(FEN);
+    talk_is("Do you think a moth would like\na house with a lighthouse view?");
+    assert(game.talk.more && !strcmp(game.talk.more,
+                                      "The harbour lamp burns."));
+    tap(OK);
+    talk_is("The harbour lamp burns.");
+    tap(OK);
+    assert(game.scene == FIELD);
+    Player fen_before = game.p;
+    interact(FEN); talk_done();
+    assert(!memcmp(&fen_before, &game.p, sizeof fen_before));
+
+    /* The delivery itself gains the page when the Lantern came first. */
+    new_game();
+    game.p.room = QUAY;
+    game.p.letter = CARRIED;
+    game.p.progress = MEMORY_LANTERN;
+    interact(FEN);
+    assert(game.p.letter == DELIVERED && game.p.charm == SHELL);
+    talk_is("'Dear Dad, I made it ashore.'\nThat's all it says.\nThat's all I needed.");
+    tap(OK);
+    talk_is("Take my Shell charm.\nIt takes one sting out of a hit.\nHere. I've tied it on.");
+    assert(game.talk.more);
+    tap(OK);
+    talk_is("The harbour lamp burns.");
+    tap(OK);
+    assert(game.scene == FIELD);
+
+    game_init();
+    puts("ok: Pip and Fen letter pages, milestone reactions and unchanged rewards");
+}
+
+static void lamp_discoveries(void) {
+    game_init(); new_game(); game.settings = INSTANT;
+
+    /* Three caches: the reward alone. */
+    game.p.room = BEACH;
+    interact(CACHE);
+    talk_is("Two brine buns!\nThe little salt curls are intact.");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(game.scene == FIELD && game.p.stock[BUN] == 4);
+
+    /* The fourth cache: the reward, then the count. */
+    game.p.room = STAIR;
+    game.p.progress = (uint8_t)(CACHE_ROOMS & ~BIT(STAIR));
+    interact(CACHE);
+    talk_is("You stow a flask of glow tea.\nA tiny sun swims inside.");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(game.scene == FIELD && journal_cache_count(&game.p) == 4);
+    Player before = game.p;
+    interact(CACHE);
+    talk_is("Only crumbs and salt.");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(!memcmp(&before, &game.p, sizeof before));
+
+    /* Two Echoes: the fragment alone; the third completes the count. */
+    new_game();
+    game.p.room = QUAY;
+    game.p.progress = MEMORY_KEEL;
+    interact(MEMORY);
+    talk_is("The harbor lamp remembers\nthe night it burned for a boat\nthat never came back.");
+    assert(!game.talk.more);
+    tap(OK);
+    game.p.room = GROTTO;
+    game.p.progress = (uint8_t)(MEMORY_KEEL | MEMORY_LANTERN);
+    interact(MEMORY);
+    talk_is("Ink pools hold the morning.\nThe dawn you never saw\nis still down here, waiting.");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(game.scene == FIELD && journal_memory_count(&game.p) == 3);
+    before = game.p;
+    interact(MEMORY);
+    talk_is("The echo is part of you now.");
+    assert(!game.talk.more);
+    tap(OK);
+    assert(!memcmp(&before, &game.p, sizeof before));
+
+    game_init();
+    puts("ok: fourth-cache and third-Echo lamp pages with repeat reads inert");
+}
+
+static void dialogue_flow(void) {
+    game_init(); new_game(); game.settings = 0; /* typewriter */
+
+    /* A one-page sign reveals exactly like any authored page. */
+    game.p.room = LOCKS;
+    game.p.cleared = BIT(CLACK);
+    interact(BOARD);
+    assert(game.talk.shown == 0);
+    while (game.talk.shown < game.talk.length) tap(0);
+    tap(OK);
+    assert(game.scene == FIELD);
+
+    /* A two-page script steps page by page, then closes. */
+    game.p.letter = CARRIED;
+    interact(FEN);
+    assert(game.talk.shown == 0);
+    while (game.talk.shown < game.talk.length) tap(0);
+    tap(OK);
+    /* tap()'s keyless half steps the typewriter two glyphs forward. */
+    talk_is("Take my Shell charm.\nIt takes one sting out of a hit.\nHere. I've tied it on.");
+    assert(game.talk.shown <= 2);
+    while (game.talk.shown < game.talk.length) tap(0);
+    tap(OK);
+    assert(game.scene == FIELD);
+
+    /* The conditional page: reveal, pop once, then gone for good. */
+    game.p.cleared = game.p.spared = BIT(CLACK);
+    game.p.progress = CACHE_ROOMS;
+    interact(KEEPER);
+    assert(game.talk.more && game.talk.shown == 0);
+    while (game.talk.shown < game.talk.length) tap(0);
+    tap(OK);
+    talk_is("Four locks counted.");
+    assert(!game.talk.more && game.talk.shown <= 2);
+    while (game.talk.shown < game.talk.length) tap(0);
+    tap(OK);
+    assert(game.scene == FIELD);
+
+    /* A fresh exchange never inherits the follow-up. */
+    interact(BOARD);
+    assert(!game.talk.more);
+    talk_done();
+
+    /* Pause and resume in the middle of a contextual page. */
+    interact(KEEPER);
+    assert(game.talk.more);
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.resume == TALK);
+    tap(BACK);
+    assert(game.scene == TALK && game.talk.more);
+    talk_done();
+    assert(game.scene == FIELD);
+
+    /* INSTANT reveals the whole exchange in one press per page. */
+    game.settings = INSTANT;
+    interact(KEEPER);
+    assert(game.talk.shown == game.talk.length);
+    tap(OK);
+    assert(game.scene == TALK && !game.talk.more);
+    talk_is("Four locks counted.");
+    tap(OK);
+    assert(game.scene == FIELD);
+
+    game_init();
+    puts("ok: follow-up page mechanics, typewriter reveal, pause and resume mid-text");
+}
+
+static void story_readonly(void) {
+    /* Every Phase 17 read path twice: after the documented first
+       grant, no interaction may move a single Player byte. */
+    game_init(); new_game(); game.settings = INSTANT;
+    static const uint8_t kroom[KEEPERS] = {LOCKS, WOOD, GROTTO, STAIR, CROWN, SHOAL};
+    static const uint8_t all_rooms[ROOM_COUNT] = {
+        BEACH, LOCKS, QUAY, WOOD, GROTTO, STAIR, CROWN, SHOAL
+    };
+
+    /* Signs in every rich state. */
+    for (uint8_t i = 0; i < ROOM_COUNT; ++i) {
+        new_game();
+        game.p.room = all_rooms[i];
+        game.p.tune = 3;
+        game.p.cleared = game.p.spared = ALL_KEEPERS;
+        game.p.letter = DELIVERED;
+        game.p.progress = (uint8_t)(CACHE_ROOMS | MEMORY_FLAGS | SHOAL_RESONANCE);
+        Player before = game.p;
+        interact(BOARD); talk_done();
+        interact(BOARD); talk_done();
+        assert(!memcmp(&before, &game.p, sizeof before));
+    }
+
+    /* Keepers: spared with full context, and defeated. */
+    for (uint8_t id = 0; id < KEEPERS; ++id) {
+        new_game();
+        game.p.room = kroom[id];
+        game.p.cleared = game.p.spared = (uint8_t)BIT(id);
+        game.p.progress = (uint8_t)(CACHE_ROOMS | MEMORY_FLAGS | SHOAL_RESONANCE);
+        game.p.letter = DELIVERED;
+        Player before = game.p;
+        interact(KEEPER); talk_done();
+        interact(KEEPER); talk_done();
+        assert(!memcmp(&before, &game.p, sizeof before));
+        game.p.spared = 0;
+        before = game.p;
+        interact(KEEPER); talk_done();
+        interact(KEEPER); talk_done();
+        assert(!memcmp(&before, &game.p, sizeof before));
+    }
+
+    /* Pip: the accept is the one-time grant, then every reread is inert. */
+    new_game();
+    interact(PIP);
+    assert(game.talk.choice == LETTER);
+    tap(OK);
+    assert(game.p.letter == CARRIED);
+    Player after = game.p;
+    interact(PIP); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+    new_game();
+    game.p.letter = DELIVERED;
+    game.p.progress = MEMORY_KEEL;
+    after = game.p;
+    interact(PIP); talk_done();
+    interact(PIP); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+
+    /* Fen: refusal is inert, delivery is the one-time grant. */
+    new_game();
+    after = game.p;
+    interact(FEN); talk_done();
+    interact(FEN); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+    game.p.letter = CARRIED;
+    interact(FEN); talk_done();
+    assert(game.p.letter == DELIVERED && game.p.charm == SHELL);
+    after = game.p;
+    interact(FEN); talk_done();
+    interact(FEN); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+
+    /* Chest and fragment: first grant, then inert. */
+    new_game();
+    game.p.room = GROTTO;
+    interact(CACHE); talk_done();
+    after = game.p;
+    interact(CACHE); talk_done();
+    interact(CACHE); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+    new_game();
+    game.p.room = BEACH;
+    interact(MEMORY); talk_done();
+    after = game.p;
+    interact(MEMORY); talk_done();
+    interact(MEMORY); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+
+    /* Chimes: one correct step grants, a completed set never moves. */
+    new_game();
+    game.p.room = WOOD;
+    interact(RAIN); talk_done();
+    assert(game.p.tune == 1);
+    game.p.tune = 3;
+    after = game.p;
+    interact(FLOWER); talk_done();
+    interact(FLOWER); talk_done();
+    assert(!memcmp(&after, &game.p, sizeof after));
+
+    game_init();
+    puts("ok: every new story read path is read-only on the second pass");
+}
+
 int main(void) {
     test_save();
     test_archive();
@@ -3435,6 +4007,13 @@ int main(void) {
     item_mercy_edges();
     battle_state_safety();
     attack_timeline();
+    objective_matrix();
+    context_boards();
+    keeper_followups();
+    pip_fen_reactions();
+    lamp_discoveries();
+    dialogue_flow();
+    story_readonly();
     charm_unlocks();
     charm_cycle();
     charm_combat();

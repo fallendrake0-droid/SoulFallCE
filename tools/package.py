@@ -79,6 +79,10 @@ def main():
     # Phase 16: the combat report documents the audit, the six
     # encounters, the seven patterns and the balance tables.
     files["docs/COMBAT.md"] = Path("docs/COMBAT.md").read_bytes()
+    # Phase 17: the world and story report documents the audit, the
+    # reaction rules, the signs, the glints, the dialogue limits and
+    # the measurements.
+    files["docs/STORY_WORLD.md"] = Path("docs/STORY_WORLD.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

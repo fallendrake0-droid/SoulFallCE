@@ -5,7 +5,9 @@
 #include "archive.h"
 
 /* Newline separates authored lines. Form feed advances to another page
-   without another pointer, an allocation, or a run-time word-wrap pass. */
+   without another pointer, an allocation, or a run-time word-wrap pass.
+   Phase 17: board_text() selects the same originals plus state
+   variants — completed work is re-described, nothing is removed. */
 static const char *const boards[] = {
     "Arrows to walk. 2nd to talk.\nCLEAR opens your pack and save.\nFind the east arrow to leave.",
     "Try ACT and read the keeper.\nWhen all pips glow, try MERCY.\fIn a squall, move your gold soul\nbetween the red sparks.\nYou only need to outlast them.",
@@ -15,14 +17,50 @@ static const char *const boards[] = {
     "A sailor carved these words:\n'Gale still waits on this stair.\nNobody told her the war is over.'",
     /* Index 6 is Bell Crown, which has no sign; Glass Shoal (7) does.
        Phase 13: the sign now carries the Glass Song clue — the order,
-       the Tideglass and the three Echoes — across its two pages. */
+       the Tideglass and the three Echoes — across its two pages. The
+       clue stays byte-identical while prerequisites are unmet. */
     [SHOAL] = "The pools hold what the tide\nforgot. Morrow keeps them.\nTwo pools and one pale shore.\f"
               "Keel first. Then Lantern.\nDawn is last. Wear Tideglass\nand let every Echo answer."
 };
 
+/* Phase 17: state-aware sign text as data — one row per state,
+   tested in order, falling back to the established fresh boards[]. */
+static const char *board_text(void) {
+    enum { CLBIT, CLANY, BRANCH, TUNE, PROG };
+    static const struct {
+        uint8_t room, test, arg;
+        const char *text;
+    } tab[] = {
+        {LOCKS,  CLBIT,  BIT(CLACK),  "East gate stands open."},
+        {QUAY,   BRANCH, 0,           "North gate is open."},
+        {QUAY,   CLANY,  BIT(BRIAR) | BIT(NIB),
+                                          "One note still rings."},
+        {WOOD,   TUNE,   3,           "All three notes sung."},
+        {GROTTO, PROG,   BIT(GROTTO), "Chest stands open."},
+        {STAIR,  CLBIT,  BIT(GALE),   "Gale's watch ends."}
+    };
+    const Player *p = &game.p;
+    if (p->room >= ROOM_COUNT) return NULL;
+    for (unsigned i = 0; i < sizeof tab / sizeof tab[0]; ++i) {
+        const char *text = tab[i].text;
+        if (p->room != tab[i].room) continue;
+        switch (tab[i].test) {
+        case CLBIT:  if (p->cleared & tab[i].arg) return text; break;
+        case CLANY:  if (p->cleared & tab[i].arg) return text; break;
+        case BRANCH: if ((p->cleared & BRANCHES) == BRANCHES) return text; break;
+        case TUNE:   if (p->tune == tab[i].arg) return text; break;
+        default:     if (p->progress & tab[i].arg) return text; break;
+        }
+    }
+    return boards[p->room];
+}
+
 void begin_text(const char *script) {
     Dialogue *t = &game.talk;
     t->page = script;
+    /* Phase 17: a follow-up page belongs to the page that was just
+       begun, never to the one it replaces. */
+    t->more = NULL;
     t->length = 0;
     while (t->length < UINT8_MAX && script[t->length] && script[t->length] != '\f')
         ++t->length;
@@ -38,9 +76,21 @@ bool step_text(uint8_t press) {
         game.redraw = MOTION;
     } else if (press & OK) {
         const char *next = t->page + t->length;
-        if (!*next) return true;
-        /* At the counter limit the next byte need not be a separator. */
-        begin_text(*next == '\f' ? next + 1 : next);
+        /* Form-feed pages come first; the conditional follow-up page
+           (Phase 17) pops only when the authored script itself is
+           over, and begin_text clears it for the next exchange. */
+        if (*next) {
+            /* Advancing an authored page must not swallow a pending
+               follow-up: begin_text clears the field on purpose. */
+            const char *more = t->more;
+            /* At the counter limit the next byte need not be a separator. */
+            begin_text(*next == '\f' ? next + 1 : next);
+            t->more = more;
+        } else if (t->more) {
+            next = t->more;
+            t->more = NULL;
+            begin_text(next);
+        } else return true;
     }
     return false;
 }
@@ -84,6 +134,10 @@ static void postmaster(void) {
         line = "I've written to every ship.\nNobody's seen my little Pip.\nDid you check the beach?";
     }
     say("Fen", MAIL, line);
+    /* Phase 17: Fen's harbour is the Lantern memory's home — he says
+       so once the letter has arrived and the lamp is remembered. */
+    if (game.p.letter == DELIVERED && (game.p.progress & MEMORY_LANTERN))
+        game.talk.more = "The harbour lamp burns.";
 }
 
 static void chest(void) {
@@ -110,6 +164,7 @@ static void chest(void) {
         ++game.p.stock[TEA];
         lamp("You stow a flask of glow tea.\nA tiny sun swims inside.");
     }
+
 }
 
 static void chime(uint8_t tile) {
@@ -129,8 +184,42 @@ static void chime(uint8_t tile) {
 static void keeper(uint8_t id) {
     if (game.p.spared & BIT(id)) {
         say(keeper_names[id], keeper_sprite(id), enemies[id].after);
+        /* Phase 17: one conditional follow-up per keeper, keyed to the
+           milestone that belongs to that character. Reading it again
+           never grants anything; without the milestone only the
+           established page one shows. */
+        static const char *const more[KEEPERS] = {
+            "Four locks counted.",
+            "Three voices hum.",
+            "You carried dawn.",
+            "Mail boat went.",
+            "Keel's light rides.",
+            "Pools sing back."
+        };
+        bool ctx = false;
+        switch (id) {
+        case CLACK:  ctx = journal_cache_count(&game.p) == 4; break;
+        case BRIAR:  ctx = journal_memory_count(&game.p) == 3; break;
+        case NIB:    ctx = (game.p.progress & MEMORY_DAWN) != 0; break;
+        case GALE:   ctx = game.p.letter == DELIVERED; break;
+        case VESPER: ctx = (game.p.progress & MEMORY_KEEL) != 0; break;
+        case MORROW: ctx = (game.p.progress & SHOAL_RESONANCE) != 0; break;
+        default:     break;
+        }
+        if (ctx) game.talk.more = more[id];
     } else if (game.p.cleared & BIT(id)) {
-        lamp("A cold stone.\nIt used to know a song.");
+        /* Phase 17: a stone for each keeper — short, elegiac, and
+           never worded as a reconciliation. The single old line stays
+           as the fail-safe for an id outside the table. */
+        static const char *const stones[KEEPERS] = {
+            "Clack still counts.",
+            "Bell is silent.",
+            "Ink is dry.",
+            "Watch is over.",
+            "Stars are out.",
+            "Glass bird sleeps."
+        };
+        lamp(id < KEEPERS ? stones[id] : "A cold stone.\nIt used to know a song.");
     } else if (id == BRIAR && game.p.tune != 3) {
         lamp("A deer sleeps under a bell tree.\nThree chimes to wake it.\nRead the northern sign.");
     } else battle_start(id);
@@ -162,6 +251,7 @@ static void memory(void) {
         say("Memory", CHIME, "Ink pools hold the morning.\n"
                              "The dawn you never saw\n"
                              "is still down here, waiting.");
+
 }
 
 /* Phase 13: one Glass Song station interaction. Prerequisites fail
@@ -217,8 +307,9 @@ void interact(uint8_t tile) {
     case CACHE: chest(); break;
     case BOARD: {
         /* boards[CROWN] is a designated hole (Bell Crown has no sign);
-           a direct call must not dereference it (Phase 15). */
-        const char *sign = game.p.room < ROOM_COUNT ? boards[game.p.room] : NULL;
+           a direct call must not dereference it (Phase 15). Phase 17:
+           the same hole now flows through the state-aware selector. */
+        const char *sign = board_text();
         if (sign) say("Driftwood sign", SIGN, sign);
         else lamp("Nothing to read here.");
         break;

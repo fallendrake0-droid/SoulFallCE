@@ -414,6 +414,10 @@ const char *objective(void) {
     case BEACH: return "East to the locks";
     case LOCKS: return locked(EAST) ? "Meet Clack" : "East to Lamplow";
     case QUAY:
+        /* Phase 17: a carried letter has exactly one valid next action
+           and Fen is standing here; it never overrides a fresh state
+           and it is never implied for an ending it does not gate. */
+        if (game.p.letter == CARRIED) return "Deliver the letter";
         if (!(game.p.cleared & BIT(BRIAR))) return "South: Bellwood";
         if (!(game.p.cleared & BIT(NIB))) return "East: Ink Grotto";
         return "North: Wind Stair";
