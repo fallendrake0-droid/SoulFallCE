@@ -70,8 +70,11 @@ static void draw_dodge(Trail *old, Trail *other) {
 static void draw_strike(uint8_t page) {
     /* Exclusive right edges of the original, non-overlapping stripes. */
     static const uint8_t bands[][2] = {
-        {114,WINE}, {133,RED}, {151,ORANGE}, {159,MINT}, {162,SEA},
-        {170,MINT}, {188,ORANGE}, {207,RED}, {241,WINE}
+        /* Phase 16: the mint zone is exactly the perfect window -
+           marker centre 152..168 for cursor 72..88 - and the outer
+           bands stay symmetric about the stripe's centre. */
+        {114,WINE}, {133,RED}, {152,ORANGE}, {159,MINT}, {162,SEA},
+        {169,MINT}, {188,ORANGE}, {207,RED}, {241,WINE}
     };
     int x = 78 + game.battle.cursor;
     int left = 80, right = 241;

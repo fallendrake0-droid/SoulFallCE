@@ -16,6 +16,13 @@ static void spawn(Soul *s, uint8_t x, uint8_t y, int8_t dx, int8_t dy) {
         dx = (int8_t)nx;
         dy = (int8_t)ny;
     }
+    /* Phase 16 fairness: a shot must never spawn inside the soul's
+       10x10 collision box - the player would have no reaction time.
+       Push it out along x, ahead of its own travel direction (idle
+       shots move right). The push always clears the box by 11 px and
+       stays inside the arena for every spawn site in the tables. */
+    if ((unsigned)(x - s->x + 5) <= 10u && (unsigned)(y - s->y + 5) <= 10u)
+        x = dx >= 0 ? (uint8_t)(s->x + 6) : (uint8_t)(s->x - 16);
     Shot *p = &s->shots[s->count++];
     p->x = x;
     p->y = y;
@@ -81,7 +88,11 @@ void soul_begin(void) {
     s->x = ARENA_W / 2;
     s->y = ARENA_H / 2;
     s->guard = s->tick = s->count = 0;
-    s->pattern = attacks[b->id][b->turn];
+    /* Phase 16: each ACT phase-shifts the three-attack cycle, so the
+       barrage evolves as trust grows instead of repeating the same
+       order every lap. turn < 3 and trust <= ATTACK_CYCLE, so the
+       index always stays inside the table. */
+    s->pattern = attacks[b->id][(b->turn + b->trust) % ATTACK_CYCLE];
     if (++b->turn == ATTACK_CYCLE) b->turn = 0;
     s->limit = (b->id < GALE ? 132 : 164) - b->trust * 12;
     /* Standard keeps the base power; Gentle subtracts one; Tempest

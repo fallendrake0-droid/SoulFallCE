@@ -76,6 +76,9 @@ def main():
     # seven conditions, the seven-row gallery and the seven-bit archive.
     files["docs/TIDELIGHT.md"] = Path("docs/TIDELIGHT.md").read_bytes()
     files["docs/PLAYTEST_AUDIT.md"] = Path("docs/PLAYTEST_AUDIT.md").read_bytes()
+    # Phase 16: the combat report documents the audit, the six
+    # encounters, the seven patterns and the balance tables.
+    files["docs/COMBAT.md"] = Path("docs/COMBAT.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

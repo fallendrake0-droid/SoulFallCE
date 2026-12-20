@@ -2958,6 +2958,424 @@ static void invalid_input_safety(void) {
     puts("ok: sealed exits, unknown rooms and stray tiles fail safely");
 }
 
+
+/* Phase 16, spawn fairness: every pattern's first volley must respect
+   the soul's 10x10 collision box even when the player parks on the
+   spawn site itself - a shot spawned inside the box had no reaction
+   time (pre-fix: instant hit at tick 12). Parked at the wall, under
+   a rain column, in a fan lane and on the orbit rail, in all three
+   difficulty modes. */
+static void spawn_fairness(void) {
+    static const struct { uint8_t pattern; int x, y; } park[] = {
+        {BREAKERS, 4, 8}, {CROSSWIND, 4, 8}, {STORM, 4, 8},
+        {RAINFALL, 84, 4}, {QUILLS, 4, 44}, {DUAL, 4, 44},
+        {ORBIT, 24, 44}
+    };
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    for (uint8_t m = 0; m < 3; ++m) {
+        for (uint8_t i = 0; i < sizeof park / sizeof park[0]; ++i) {
+            new_game();
+            game.settings = modes[m];
+            battle_start(CLACK);
+            soul_begin();
+            Soul *s = &game.battle.soul;
+            s->pattern = park[i].pattern;
+            s->x = (uint8_t)park[i].x;
+            s->y = (uint8_t)park[i].y;
+            s->guard = 0;
+            while (s->tick < 14) step(0); /* spawn at 12, plus two ticks */
+            assert(s->count);             /* the volley really arrived */
+            assert(game.p.hp == 20);      /* and could not touch a parked soul */
+            for (uint8_t k = 0; k < s->count; ++k) {
+                const Shot *p = &s->shots[k];
+                assert((unsigned)(p->x - s->x + 5) > 10u ||
+                       (unsigned)(p->y - s->y + 5) > 10u);
+            }
+        }
+    }
+    game_init();
+    puts("ok: no shot spawns inside the soul's collision box - seven parks, three modes");
+}
+
+/* Phase 16, encounter sequencing: the published attack table is the
+   contract for every keeper, trust phase-shifts the cycle so the
+   barrage evolves during the fight, the turn counter wraps inside
+   ATTACK_CYCLE, and every derived state still passes battle_ready. */
+static void trust_rotation(void) {
+    static const uint8_t want[KEEPERS][ATTACK_CYCLE] = {
+        {BREAKERS, BREAKERS, RAINFALL}, {RAINFALL, BREAKERS, RAINFALL},
+        {QUILLS, RAINFALL, QUILLS}, {CROSSWIND, DUAL, CROSSWIND},
+        {ORBIT, STORM, DUAL}, {STORM, QUILLS, STORM}
+    };
+    int seen = 0;
+    new_game();
+    for (uint8_t id = 0; id < KEEPERS; ++id) {
+        battle_start(id);
+        const Enemy *e = &enemies[id];
+        for (uint8_t t = 0; t <= e->steps; ++t) {
+            for (uint8_t k = 0; k < ATTACK_CYCLE; ++k) {
+                game.battle.turn = k;
+                game.battle.trust = t;
+                soul_begin();
+                assert(game.battle.soul.pattern == want[id][(k + t) % ATTACK_CYCLE]);
+                assert(battle_ready(DODGE) && battle_ready(COMMAND));
+                seen |= BIT(game.battle.soul.pattern);
+            }
+        }
+        /* Six real turns wrap the cycle back to its published order. */
+        game.battle.trust = 0;
+        game.battle.turn = 0;
+        for (uint8_t k = 0; k < 6; ++k) {
+            soul_begin();
+            assert(game.battle.soul.pattern == want[id][k % ATTACK_CYCLE]);
+            assert(game.battle.turn == (uint8_t)((k + 1) % ATTACK_CYCLE));
+        }
+    }
+    assert(seen == (1 << PATTERNS) - 1);
+    game_init();
+    puts("ok: keeper attack tables, trust-rotated sequencing, turn wrap, resume-safe");
+}
+
+/* Phase 16, ACT and trust for all six keepers: a wrong first answer
+   never moves trust and plays the keeper's own rebuke, the correct
+   order fills every trust box, full trust preselects MERCY, and
+   Spare clears and spares the keeper with the field restored. */
+static void keeper_acts(void) {
+    for (uint8_t id = 0; id < KEEPERS; ++id) {
+        new_game();
+        game.settings = INSTANT;
+        battle_start(id);
+        const Enemy *e = &enemies[id];
+        /* Wrong first ACT (low bit of order is the first answer). */
+        uint8_t wrong = (uint8_t)((e->order & 1) ^ 1);
+        while (game.row != 1) tap(DOWN);
+        tap(OK);
+        while (game.row != wrong) tap(DOWN);
+        tap(OK);
+        assert(game.scene == RESPONSE && !game.battle.trust);
+        assert(game.talk.page && !strcmp(game.talk.page, e->wrong));
+        tap(OK);
+        assert(game.scene == DODGE);
+        dodge();
+        assert(game.scene == COMMAND && !game.battle.trust);
+        /* The keeper's own ACT order fills trust one step at a time. */
+        for (uint8_t t = 0; t < e->steps; ++t) {
+            uint8_t right = (uint8_t)((e->order >> t) & 1);
+            while (game.row != 1) tap(DOWN);
+            tap(OK);
+            while (game.row != right) tap(DOWN);
+            tap(OK);
+            assert(game.scene == RESPONSE && game.battle.trust == t + 1);
+            tap(OK);
+            if (t + 1 < e->steps) {
+                assert(game.scene == DODGE);
+                dodge();
+                assert(game.scene == COMMAND);
+            } else assert(game.scene == COMMAND);
+        }
+        /* Full trust preselects MERCY; Spare finishes the encounter. */
+        assert(game.row == 3 && game.battle.trust == e->steps);
+        tap(OK);
+        assert(game.scene == MERCY && !game.row);
+        tap(OK);
+        assert(game.scene == RESPONSE);
+        tap(OK);
+        assert(game.scene == FIELD);
+        assert((game.p.cleared & BIT(id)) && (game.p.spared & BIT(id)));
+        assert(game.p.hp == max_hp(&game.p));
+    }
+    game_init();
+    puts("ok: six ACT orders, wrong-answer counters, trust fill and Spare");
+}
+
+/* Phase 16, FIGHT timing: the mint stripe is exactly the perfect
+   window (cursor 72..88), the damage curve falls off it, charms add
+   on top in every Tide mode, a kill clamps at the keeper's HP, a
+   never-pressed marker deals nothing, pause/resume preserves the
+   swing, and an off-grid cursor fails battle_ready. */
+static void fight_timing(void) {
+    static const struct { uint8_t cursor; uint8_t dmg; } curve[] = {
+        {72, 13}, {80, 13}, {88, 13}, {92, 11}, {120, 8}, {156, 3}, {160, 3}
+    };
+    static const uint8_t modes[3] = {0, GENTLE, TEMPEST};
+    for (uint8_t m = 0; m < 3; ++m) {
+        for (uint8_t i = 0; i < sizeof curve / sizeof curve[0]; ++i) {
+            new_game();
+            game.settings = (uint8_t)(modes[m] | INSTANT);
+            battle_start(CLACK);
+            tap(OK); /* FIGHT row -> STRIKE */
+            assert(game.scene == STRIKE);
+            game.battle.cursor = curve[i].cursor;
+            tap(OK);
+            assert(game.scene == RESPONSE);
+            assert(game.battle.damage == curve[i].dmg);
+            assert(game.battle.hp == enemies[CLACK].hp - curve[i].dmg);
+            assert(!game.battle.trust); /* every hit breaks trust */
+        }
+    }
+    /* Charm bonuses on the perfect hit in all three Tide modes. */
+    for (uint8_t m = 0; m < 3; ++m) {
+        for (uint8_t c = NONE; c <= TIDEGLASS; ++c) {
+            new_game();
+            game.settings = (uint8_t)(modes[m] | INSTANT);
+            game.p.charm = (uint8_t)c;
+            battle_start(CLACK);
+            tap(OK);
+            game.battle.cursor = 80;
+            tap(OK);
+            assert(game.battle.damage ==
+                   (uint8_t)(13 + (c == LENS ? 2 : c == TIDEGLASS ? 1 : 0)));
+        }
+    }
+    /* A kill clamps at the keeper's remaining HP and reports BROKEN. */
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    game.battle.hp = 5;
+    tap(OK);
+    game.battle.cursor = 80;
+    tap(OK);
+    assert(game.scene == RESPONSE && game.battle.damage == 5 &&
+           !game.battle.hp && game.battle.outcome == BROKEN);
+    tap(OK);
+    assert(game.scene == FIELD && (game.p.cleared & BIT(CLACK)));
+
+    /* Let the marker run off the bar: no press, no damage, no claim. */
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    tap(OK);
+    for (int i = 0; i < 45; ++i) step(0);
+    assert(game.scene == RESPONSE && !game.battle.damage &&
+           game.battle.hp == enemies[CLACK].hp &&
+           game.battle.outcome == COUNTER);
+
+    /* Pause mid-swing and come back to the same marker. */
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    tap(OK);
+    assert(game.scene == STRIKE);
+    tap(CLEAR);
+    assert(game.scene == PAUSED && game.resume == STRIKE);
+    tap(BACK);
+    assert(game.scene == STRIKE && battle_ready(STRIKE));
+
+    /* Off-grid or past-the-end cursors fail closed. */
+    new_game();
+    battle_start(CLACK);
+    soul_begin();
+    assert(battle_ready(STRIKE));
+    game.battle.cursor = 161;
+    assert(!battle_ready(STRIKE));
+    game.battle.cursor = 4;
+    assert(battle_ready(STRIKE));
+    game_init();
+    puts("ok: perfect window, damage curve, charms in all modes, clamp, miss, pause");
+}
+
+/* Phase 16, ITEM and MERCY edges: refused at full HP, refused when
+   empty, one consumption per heal, death restoring the entry stock
+   exactly, a retreat keeping the spending and re-snapshotting it,
+   and Vesper refusing to let the player leave. */
+static void item_mercy_edges(void) {
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    /* Full HP: refused, nothing consumed. */
+    while (game.row != 2) tap(DOWN);
+    tap(OK);
+    assert(game.scene == ITEM);
+    tap(OK);
+    tap(OK);
+    assert(game.scene == COMMAND && game.p.hp == 20 &&
+           game.p.stock[BUN] == 2 && game.p.stock[TEA] == 1);
+    /* Empty pocket: refused. */
+    game.p.stock[BUN] = 0;
+    tap(OK);
+    tap(OK);
+    tap(OK);
+    assert(game.scene == COMMAND && !game.p.stock[BUN]);
+    /* Partial HP: bread heals nine into the cap, once, then counters. */
+    game.p.hp = 12;
+    game.p.stock[BUN] = 2;
+    tap(OK);
+    tap(OK);
+    assert(game.scene == RESPONSE && game.p.hp == 20 && game.p.stock[BUN] == 1);
+    tap(OK);
+    assert(game.scene == DODGE);
+    dodge();
+    assert(game.scene == COMMAND);
+
+    /* Death restores HP and the stock captured at encounter entry. */
+    screen(FALLEN);
+    tap(OK);
+    assert(game.scene == COMMAND && game.p.hp == max_hp(&game.p) &&
+           game.p.stock[BUN] == 2 && game.p.stock[TEA] == 1);
+
+    /* Spend a tea in the fight, then retreat: the spending survives
+       and the re-entered encounter snapshots the reduced stock. */
+    game.p.hp = 10;
+    while (game.row != 2) tap(DOWN);
+    tap(OK);                 /* ITEM */
+    tap(DOWN); tap(OK);      /* tea row */
+    assert(game.scene == RESPONSE && !game.p.stock[TEA]);
+    tap(OK);
+    assert(game.scene == DODGE);
+    dodge();
+    assert(game.scene == COMMAND && !game.p.stock[TEA]);
+    while (game.row != 3) tap(DOWN);
+    tap(OK);
+    tap(DOWN); tap(OK);      /* Retreat */
+    assert(game.scene == RESPONSE);
+    tap(OK);
+    assert(game.scene == FIELD && !(game.p.cleared & BIT(CLACK)) &&
+           !(game.p.spared & BIT(CLACK)));
+    battle_start(CLACK);
+    assert(game.battle.entry_stock[BUN] == game.p.stock[BUN] &&
+           game.battle.entry_stock[TEA] == game.p.stock[TEA]);
+
+    /* Vesper's tower does not offer Retreat: Back returns to the menu. */
+    battle_start(VESPER);
+    while (game.row != 3) tap(DOWN);
+    tap(OK);
+    tap(DOWN); tap(OK);
+    assert(game.scene == COMMAND && game.row == 3 &&
+           !(game.p.cleared & BIT(VESPER)));
+    game_init();
+    puts("ok: item refusals, single consumption, death restore, retreat and Vesper Back");
+}
+
+/* Phase 16, corrupted battle bytes: every scene-owned index and every
+   RESPONSE/STRIKE/DODGE invariant fails closed through battle_ready,
+   so a damaged resume reaches the title instead of the renderer. */
+static void battle_state_safety(void) {
+    new_game();
+    battle_start(CLACK);
+    soul_begin();
+    assert(game.scene == DODGE && battle_ready(DODGE) && battle_ready(COMMAND));
+    game.battle.id = KEEPERS;
+    assert(!battle_ready(DODGE));
+    game.battle.id = CLACK;
+    game.battle.command = COMMAND_ROWS;
+    assert(!battle_ready(DODGE));
+    game.battle.command = 0;
+    game.battle.hp = enemies[CLACK].hp + 1;
+    assert(!battle_ready(DODGE));
+    game.battle.hp = enemies[CLACK].hp;
+    game.battle.trust = enemies[CLACK].steps + 1;
+    assert(!battle_ready(DODGE));
+    game.battle.trust = 0;
+    game.battle.turn = ATTACK_CYCLE;
+    assert(!battle_ready(DODGE));
+    game.battle.turn = 0;
+    assert(battle_ready(DODGE));
+
+    /* RESPONSE: a dead keeper reports BROKEN and nothing else. */
+    game.scene = RESPONSE;
+    game.battle.hp = 0;
+    game.battle.outcome = CHOOSE;
+    assert(!battle_ready(RESPONSE));
+    game.battle.outcome = ESCAPED + 1;
+    assert(!battle_ready(RESPONSE));
+    game.battle.outcome = SPARED;
+    assert(!battle_ready(RESPONSE));
+    game.battle.outcome = BROKEN;
+    assert(battle_ready(RESPONSE));
+    game.battle.hp = enemies[CLACK].hp;
+    game.battle.outcome = SPARED;
+    assert(battle_ready(RESPONSE));
+    game.battle.outcome = ESCAPED + 1;
+    assert(!battle_ready(RESPONSE));
+
+    /* STRIKE: the marker must sit on a step inside the bar. */
+    game.scene = STRIKE;
+    assert(battle_ready(STRIKE));
+    game.battle.cursor = 161;
+    assert(!battle_ready(STRIKE));
+    game.battle.cursor = 2;
+    assert(!battle_ready(STRIKE));
+    game.battle.cursor = 160;
+    assert(battle_ready(STRIKE));
+
+    /* DODGE: limit parity, shot count, soul bounds and the resume
+       prefix scan (forced by leaving the DODGE scene). */
+    Soul *s = &game.battle.soul;
+    game.scene = COMMAND;
+    s->limit |= 1;
+    assert(!battle_ready(DODGE));
+    s->limit &= (uint8_t)~1;
+    s->count = SHOT_LIMIT + 1;
+    assert(!battle_ready(DODGE));
+    s->count = 0;
+    s->x = 2;
+    assert(!battle_ready(DODGE));
+    s->x = ARENA_W / 2;
+    s->y = ARENA_H - 2;
+    assert(!battle_ready(DODGE));
+    s->y = ARENA_H / 2;
+    s->tick = s->limit;
+    assert(!battle_ready(DODGE));
+    s->tick = 0;
+    s->count = 1;
+    s->shots[0] = (Shot){2, 40, 0, 0};
+    assert(!battle_ready(DODGE));
+    s->count = 0;
+    assert(battle_ready(DODGE));
+    game_init();
+    puts("ok: corrupted id, rows, HP, trust, turn, outcomes, cursor and dodge state fail closed");
+}
+
+/* Phase 16, full attack timelines: exact limits with their trust
+   discount, exact volley ticks for each pattern's spawn mask, growth
+   only at volleys, and a clean end at the limit with the queue empty. */
+static void attack_timeline(void) {
+    static const uint8_t want[KEEPERS][ATTACK_CYCLE] = {
+        {BREAKERS, BREAKERS, RAINFALL}, {RAINFALL, BREAKERS, RAINFALL},
+        {QUILLS, RAINFALL, QUILLS}, {CROSSWIND, DUAL, CROSSWIND},
+        {ORBIT, STORM, DUAL}, {STORM, QUILLS, STORM}
+    };
+    static const uint8_t base[KEEPERS] = {132, 132, 132, 164, 164, 164};
+    new_game();
+    game.settings = INSTANT;
+    for (uint8_t id = 0; id < KEEPERS; ++id) {
+        const Enemy *e = &enemies[id];
+        for (uint8_t t = 0; t <= e->steps; ++t) {
+            battle_start(id);
+            game.battle.turn = 0;
+            game.battle.trust = t;
+            soul_begin();
+            Soul *s = &game.battle.soul;
+            assert(s->pattern == want[id][t % ATTACK_CYCLE]);
+            assert(s->limit == (uint8_t)(base[id] - 12 * t));
+            uint8_t mask = (s->pattern == RAINFALL || s->pattern == STORM) ? 15 : 31;
+            uint8_t expect = 0;
+            for (uint8_t v = 12; (uint8_t)(v + 28) < s->limit; v += mask + 1)
+                ++expect;
+            uint8_t prev = 0, volleys = 0;
+            while (game.scene == DODGE) {
+                uint8_t before = s->tick;
+                /* The soul holds centre and tanks every hit: this
+                   group measures cadence, not survivability (which
+                   spawn_fairness and the no-hit routes cover). */
+                game.p.hp = max_hp(&game.p);
+                step(0);
+                if (s->count > prev) {
+                    assert(before >= 12 && !((before - 12) & mask) &&
+                           (uint8_t)(before + 28) < s->limit);
+                    ++volleys;
+                }
+                prev = s->count;
+                assert(s->tick < 200);
+            }
+            assert(game.scene == COMMAND && volleys == expect);
+            assert(s->tick == s->limit && !s->count);
+        }
+    }
+    game_init();
+    puts("ok: exact limits, trust discounts, volley ticks and clean attack ends");
+}
+
 int main(void) {
     test_save();
     test_archive();
@@ -3010,6 +3428,13 @@ int main(void) {
     tidelight_combinations();
     locked_door_messages();
     invalid_input_safety();
+    spawn_fairness();
+    trust_rotation();
+    keeper_acts();
+    fight_timing();
+    item_mercy_edges();
+    battle_state_safety();
+    attack_timeline();
     charm_unlocks();
     charm_cycle();
     charm_combat();

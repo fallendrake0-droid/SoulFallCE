@@ -1958,6 +1958,152 @@ static void resonance_view(void) {
     puts("ok: Glass Song stations dormant, lit and sung, clue and requirement dialogs, HP meter, journal line");
 }
 
+
+/* Phase 16, battle feedback: the command panel's guidance, the ACT
+   hint, the counter reply, the dodge labels, the guard frame, the HP
+   meter's incremental repair and the mercy-ready state - every frame
+   byte-identical to a cold repaint. Trust and HP only ever change
+   inside a RESPONSE or across a pause, exactly as the live game does
+   it, so the stats bar stays in step with the cold renderer. */
+static void short_dodge(void) {
+    /* Resolve the reply into a shortened attack: the limit is set
+       before the dodge's first paint, so both renderers see it. */
+    Input in = { .play = {OK, OK} };
+    assert(game_step(&in));
+    assert(game.scene == DODGE);
+    game.battle.soul.limit = 48;
+    paint();
+}
+
+static void combat_feedback(void) {
+    start();
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    paint();
+    assert(box_count(IVORY, 70, 110, 250, 120) > 60);   /* intro line */
+    assert(box_count(LILAC, 100, 129, 220, 138) > 40);  /* ACT guidance */
+    assert(box_count(SUN, 17, 151, 86, 171) > 600);     /* selected FIGHT */
+    assert(box_count(DENIM, 89, 151, 158, 171) > 50);   /* unselected frame */
+
+    /* ACT screen: heading plus the keeper-specific hint. */
+    press(DOWN);
+    press(OK);
+    assert(game.scene == ACT);
+    paint();
+    assert(box_count(SUN, 140, 107, 180, 117) > 15);    /* ACT heading */
+    assert(box_count(IVORY, 90, 127, 230, 137) > 50);   /* hint */
+
+    /* A wrong answer answers in the keeper's own words, then counters.
+       Fill trust inside the RESPONSE frame so the stats bar repaints
+       with both trust boxes lit, exactly like a real final ACT. */
+    press(DOWN);
+    press(OK);
+    assert(game.scene == RESPONSE && !game.battle.damage);
+    paint();
+    assert(box_count(IVORY, 25, 114, 230, 124) > 60);   /* rebuke text */
+    assert(box_count(SUN, 120, 165, 200, 174) > 20);    /* "2nd > dodge!" */
+    assert(box_count(FOAM, 8, 224, 312, 232) > 40);     /* footer */
+    game.battle.trust = enemies[CLACK].steps;
+    paint();
+    assert(box_count(MINT, 266, 7, 296, 17) > 20);      /* trust boxes lit */
+
+    short_dodge();
+    /* Guard lights the frame; the HP meter repairs in place. */
+    game.battle.soul.guard = 200;
+    paint();
+    assert(box_count(PEACH, 75, 95, 245, 97) > 150);
+    assert(box_count(MINT, 75, 95, 245, 97) == 0);
+    assert(box_count(MINT, 117, 200, 177, 206) > 250);  /* full bar */
+    game.p.hp = 12;
+    paint();
+    assert(box_count(MINT, 117, 200, 153, 206) > 150);  /* 12/20 fill */
+    assert(box_count(MINT, 153, 200, 177, 206) == 0);   /* cleared tail */
+    /* Pause and resume refreshes the stats bar with the new HP. */
+    press(CLEAR);
+    assert(game.scene == PAUSED);
+    press(BACK);
+    assert(game.scene == DODGE);
+
+    /* Ride the shortened attack out to the command panel. */
+    while (game.scene == DODGE)
+        press(game.battle.soul.tick & 32 ? RIGHT | UP : LEFT | DOWN);
+    assert(game.scene == COMMAND);
+
+    /* Full trust turns the panels ready: ACT confirms, MERCY is mint. */
+    while (game.row != 1) press(DOWN);
+    press(OK);
+    assert(game.scene == ACT);
+    paint();
+    assert(box_count(IVORY, 70, 127, 250, 137) > 40);   /* "They trust you." */
+    press(OK);
+    assert(game.scene == RESPONSE);
+    paint();
+    press(OK);
+    assert(game.scene == COMMAND);
+    while (game.row != 3) press(DOWN);
+    press(OK);
+    assert(game.scene == MERCY);
+    paint();
+    assert(box_count(IVORY, 70, 127, 250, 137) > 40);   /* "They trust you." */
+    assert(box_count(SUN, 138, 107, 182, 117) > 15);    /* MERCY heading */
+    assert(box_count(SUN, 21, 151, 155, 169) > 800);    /* selected Spare */
+    press(BACK);
+    assert(game.scene == COMMAND);
+    compare();
+    puts("ok: command guidance, ACT hint, counter reply, dodge labels, guard, HP and mercy ready");
+}
+
+/* Phase 16, strike stripe: the mint zone is exactly the perfect
+   window (marker centres 152..168), the bands mirror about the
+   stripe's centre, and the marker lands where the player aims. */
+static void strike_alignment(void) {
+    start();
+    new_game();
+    game.settings = INSTANT;
+    battle_start(CLACK);
+    paint();
+    press(OK);
+    assert(game.scene == STRIKE);
+    /* Park the marker clear of the sampled span. */
+    game.battle.cursor = 124;
+    press(0);
+    assert(game.battle.cursor == 128);
+    assert(lcd[140 * GFX_LCD_WIDTH + 100] == WINE);
+    assert(lcd[140 * GFX_LCD_WIDTH + 125] == RED);
+    assert(lcd[140 * GFX_LCD_WIDTH + 145] == ORANGE);
+    assert(lcd[140 * GFX_LCD_WIDTH + 151] == ORANGE);   /* was MINT pre-16 */
+    assert(lcd[140 * GFX_LCD_WIDTH + 169] == ORANGE);   /* was MINT pre-16 */
+    assert(lcd[140 * GFX_LCD_WIDTH + 176] == ORANGE);
+    assert(lcd[140 * GFX_LCD_WIDTH + 196] == RED);
+    assert(lcd[140 * GFX_LCD_WIDTH + 221] == WINE);
+    /* Perfect window: every centre the mint stripe claims. */
+    for (int x = 152; x <= 168; ++x) {
+        uint8_t c = lcd[140 * GFX_LCD_WIDTH + x];
+        assert(c == MINT || c == SEA);
+    }
+    /* Symmetric gradients about the stripe's centre. */
+    static const int pairs[][2] = {
+        {100, 221}, {125, 196}, {145, 176}, {151, 170}, {155, 166}, {160, 161}
+    };
+    for (unsigned i = 0; i < sizeof pairs / sizeof pairs[0]; ++i)
+        assert(lcd[140 * GFX_LCD_WIDTH + pairs[i][0]] ==
+               lcd[140 * GFX_LCD_WIDTH + pairs[i][1]]);
+    /* The marker itself lands on its frame. */
+    game.battle.cursor = 84;
+    press(0);
+    assert(game.battle.cursor == 88);
+    assert(lcd[140 * GFX_LCD_WIDTH + 168] == IVORY);
+    assert(lcd[140 * GFX_LCD_WIDTH + 155] == MINT);
+    game.battle.cursor = 68;
+    press(0);
+    assert(game.battle.cursor == 72);
+    assert(lcd[140 * GFX_LCD_WIDTH + 152] == IVORY);
+    assert(lcd[140 * GFX_LCD_WIDTH + 165] == MINT);
+    compare();
+    puts("ok: strike stripe exactly matches the perfect window with symmetric bands");
+}
+
 int main(void) {
     assets();
     counter();
@@ -1977,6 +2123,8 @@ int main(void) {
     walking();
     faces();
     dialogue();
+    combat_feedback();
+    strike_alignment();
     combat();
     return 0;
 }

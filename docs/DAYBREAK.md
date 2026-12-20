@@ -145,11 +145,13 @@ singing or not singing the song can neither unlock nor block DAYBREAK.
 Phase 14 keeps it that way — resonance (with Morrow) decides between
 TIDELIGHT and DAYBREAK only, and `daybreak_ready()` itself is untouched.
 
-## Tests (70 groups, 2,778 cold paints)
+## Tests (79 groups, 2,854 cold paints)
 
 (Phase 15 grew the suite from 68 to 70 groups — the two audit-fix
-regression groups — with the cold-paint total unchanged; see
-[PLAYTEST_AUDIT.md](PLAYTEST_AUDIT.md))
+regression groups, cold paints unchanged; Phase 16 added the seven
+combat check groups and two combat renderer groups, taking the suite
+to 79 groups and 2,854 cold paints — see
+[PLAYTEST_AUDIT.md](PLAYTEST_AUDIT.md) and [COMBAT.md](COMBAT.md))
 
 All 45 Phase 10 groups were preserved; four groups were added below
 (Phase 12 later grew the suite to 55 groups and 2,651 cold paints —
