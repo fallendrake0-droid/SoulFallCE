@@ -2,7 +2,9 @@
 
 import argparse
 from hashlib import sha256
+from json import dumps
 from pathlib import Path
+from subprocess import run
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from verify import VERSION, program
@@ -40,7 +42,7 @@ def main():
     ).encode("ascii")
 
     # Include the relinkable game, not the compiler, ROM or temporary build tree.
-    for pattern in ("Makefile", "VERSION", "tools/ce.mk", "tools/verify.py",
+    for pattern in ("Makefile", "VERSION", "tools/*.py", "tools/ce.mk",
                     "icon.png", "autotest.json", "src/*.[ch]",
                     "tests/*.[ch]", "tests/fakes/*.h", "tests/check.mk"):
         paths = sorted(Path().glob(pattern))
@@ -51,46 +53,13 @@ def main():
     files["INSTALL.txt"] = Path("docs/INSTALL.txt").read_bytes()
     if not files["INSTALL.txt"].split(b"\n", 1)[0].endswith(f"Version {VERSION}".encode("ascii")):
         parser.error("docs/INSTALL.txt version does not match VERSION")
-    # The movement report travels with the game: facing, walk cycle and
-    # diagonal rules are part of playing it.
-    files["docs/MOVEMENT.md"] = Path("docs/MOVEMENT.md").read_bytes()
-    files["docs/MAP.md"] = Path("docs/MAP.md").read_bytes()
-    files["docs/ARCHIVE.md"] = Path("docs/ARCHIVE.md").read_bytes()
-    files["docs/JOURNAL.md"] = Path("docs/JOURNAL.md").read_bytes()
-    # Phase 8: the echoes report documents the fragments, the fifth
-    # ending and the save/archive compatibility rules.
-    files["docs/ECHOES.md"] = Path("docs/ECHOES.md").read_bytes()
-    # Phase 9: the difficulty report documents the three Tide modes.
-    files["docs/DIFFICULTY.md"] = Path("docs/DIFFICULTY.md").read_bytes()
-    files["docs/CHARMS.md"] = Path("docs/CHARMS.md").read_bytes()
-    # Phase 11: the Daybreak report documents the sixth ending, its
-    # unlock rule, the priority table and the six-bit archive.
-    files["docs/DAYBREAK.md"] = Path("docs/DAYBREAK.md").read_bytes()
-    # Phase 12: the Shoal report documents the optional eighth room,
-    # the sixth keeper and the story-mask rule for the endings.
-    files["docs/SHOAL.md"] = Path("docs/SHOAL.md").read_bytes()
-    # Phase 13: the Resonance report documents the Glass Song puzzle,
-    # its transient sequence and the permanent bit-7 reward.
-    files["docs/RESONANCE.md"] = Path("docs/RESONANCE.md").read_bytes()
-    # Phase 14: the Tidelight report documents the seventh ending, its
-    # seven conditions, the seven-row gallery and the seven-bit archive.
-    files["docs/TIDELIGHT.md"] = Path("docs/TIDELIGHT.md").read_bytes()
-    files["docs/PLAYTEST_AUDIT.md"] = Path("docs/PLAYTEST_AUDIT.md").read_bytes()
-    # Phase 16: the combat report documents the audit, the six
-    # encounters, the seven patterns and the balance tables.
-    files["docs/COMBAT.md"] = Path("docs/COMBAT.md").read_bytes()
-    # Phase 17: the world and story report documents the audit, the
-    # reaction rules, the signs, the glints, the dialogue limits and
-    # the measurements.
-    files["docs/STORY_WORLD.md"] = Path("docs/STORY_WORLD.md").read_bytes()
-    # Phase 18: the save-reliability report documents the checkpoint
-    # and archive write protocols, the failure matrix and the
-    # restart-recovery simulations.
-    files["docs/SAVE_RELIABILITY.md"] = Path("docs/SAVE_RELIABILITY.md").read_bytes()
-    # Phase 19: the optimisation report documents the profile-first
-    # method, the ground-fill change, the rejected candidates and the
-    # hardware-readiness audit.
-    files["docs/OPTIMISATION.md"] = Path("docs/OPTIMISATION.md").read_bytes()
+    # Every Markdown report and guide travels with the game (sorted
+    # for deterministic archives): movement, map, archive, journal,
+    # echoes, difficulty, charms, the ending reports, the audits,
+    # reliability, optimisation and the final-release set.
+    for path in sorted(Path("docs").glob("*.md")):
+        files[path.as_posix()] = path.read_bytes()
+    files["CHANGELOG.md"] = Path("CHANGELOG.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()
@@ -104,6 +73,75 @@ def main():
             info.external_attr = 0o100644 << 16
             archive.writestr(info, data, compress_type=ZIP_DEFLATED)
     print(f"{args.output}: {len(files)} files; send only SOULFALLCE.8xp and the four .8xv files")
+
+    # Phase 20: publish the ZIP's own SHA-256 sidecar and a
+    # machine-readable manifest next to it. Every value is measured
+    # from the bytes just written; nothing is guessed.
+    zip_bytes = args.output.read_bytes()
+    zip_digest = sha256(zip_bytes).hexdigest()
+    sidecar = args.output.with_suffix(args.output.suffix + ".sha256")
+    sidecar.write_text(f"{zip_digest}  {args.output.name}\n", encoding="ascii")
+
+    def _git(*argv):
+        proc = run(["git", *argv], capture_output=True, text=True)
+        return proc.stdout.strip() if proc.returncode == 0 else None
+
+    debug_path = Path("bin/debug/SOULFALLCE.8xp")
+    test_groups = cold_paints = None
+    binaries = [b for b in (Path("build/check"), Path("build/check-render"))
+                if b.is_file()]
+    if binaries:
+        groups = 0
+        paints = None
+        for binary in binaries:
+            proc = run([str(binary)], capture_output=True, text=True)
+            if proc.returncode != 0:
+                groups = -1
+                break
+            groups += sum(1 for line in proc.stdout.splitlines()
+                          if line.startswith("ok:"))
+            for line in proc.stdout.splitlines():
+                if "cold paints" in line:
+                    paints = int(line.split(";")[-1].split()[0])
+        if groups >= 0:
+            test_groups, cold_paints = groups, paints
+    manifest = {
+        "name": "SoulFallCE",
+        "version": VERSION,
+        "release_status": "final",
+        "target_hardware": "TI-84 Plus CE",
+        "target_os": "5.3.6.0022",
+        "architecture": "eZ80",
+        "language": "C11",
+        "toolchain": "CEdev v13.0",
+        "runtime_libraries": "CE Libraries v15.0",
+        "program": "SOULFALLCE.8xp",
+        "program_size": len(files["SOULFALLCE.8xp"]),
+        "program_sha256": sha256(files["SOULFALLCE.8xp"]).hexdigest(),
+        "debug_size": debug_path.stat().st_size if debug_path.is_file() else None,
+        "debug_sha256": sha256(debug_path.read_bytes()).hexdigest()
+                        if debug_path.is_file() else None,
+        "player_package": args.output.name,
+        "player_package_size": len(zip_bytes),
+        "player_package_sha256": zip_digest,
+        "libraries": {name: sha256(data).hexdigest()
+                      for name, data in files.items()
+                      if name.startswith("libraries/")},
+        "save_format": 1,
+        "archive_format": 1,
+        "source_revision": _git("rev-parse", "HEAD"),
+        "tests": {"groups": test_groups, "cold_paints": cold_paints},
+        "build_verification": "tools/verify.py release and debug",
+        "hardware_verification": "not_performed (no calculator, CEmu or TI-OS ROM "
+                                 "in the release environment; four autotest.json "
+                                 "CRCs remain UNVERIFIED)",
+        "zip_sha256_sidecar": sidecar.name,
+    }
+    manifest_path = args.output.with_suffix(".json")
+    manifest_path.write_text(dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(f"{sidecar.name}: {zip_digest}")
+    print(f"{manifest_path.name}: manifest written"
+          + ("" if test_groups is not None else " (run `make test` first for test totals)"))
 
 
 if __name__ == "__main__":

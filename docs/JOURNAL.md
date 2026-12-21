@@ -7,7 +7,7 @@ column to six one-line rows. It summarises the live adventure — current
 room and objective, Pip's letter, the Bellwood chimes, the four treasure
 caches, the three memory echoes, the two charms, the pack, HP and all
 six keepers — straight from the twelve-byte `Player` and the world
-tables. Nothing about the eight-room world, the six endings, the ending
+tables. Nothing about the eight-room world, the seven endings, the ending
 archive, the checkpoints, the battle system, the movement or the world
 map changes.
 

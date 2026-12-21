@@ -1,0 +1,35 @@
+{
+  "name": "SoulFallCE",
+  "version": "16.6",
+  "release_status": "final",
+  "target_hardware": "TI-84 Plus CE",
+  "target_os": "5.3.6.0022",
+  "architecture": "eZ80",
+  "language": "C11",
+  "toolchain": "CEdev v13.0",
+  "runtime_libraries": "CE Libraries v15.0",
+  "program": "SOULFALLCE.8xp",
+  "program_size": 30569,
+  "program_sha256": "70d28bafa3aae879be017d56a48ea10e84fcdac03465ea1b1d21a1879e0b1aa3",
+  "debug_size": 59477,
+  "debug_sha256": "ca15ab7a020bd3c69b0187dd106920b16e889e819c35b81090ed6f195b0879d4",
+  "player_package": "SoulFallCE-16.6.zip",
+  "player_package_size": 386099,
+  "player_package_sha256": "ca03b53190026323cfa358104f36b4a483e186f12788884cd9e2cccb0b3b21eb",
+  "libraries": {
+    "libraries/libload.8xv": "d29c934206a42b1f2865144ca05e28c5bf9e78fc4275c59f2cf2692beeb125cc",
+    "libraries/graphx.8xv": "ff2042adf537cddf08f63941d5f117d7bbe720d5cd91bb8da0d254fe1a005a94",
+    "libraries/keypadc.8xv": "4ecc0c7bedaa1ea8e4c6f7dd7667445668fe8b00998864880f3b6ce1b47396ef",
+    "libraries/fileioc.8xv": "b56335a48ba81388800f1991e7fb73e7f15220e4d52040fda524a3fd6223c97e"
+  },
+  "save_format": 1,
+  "archive_format": 1,
+  "source_revision": "72579faa92673d2344c911cc6e26686c3775cbe0",
+  "tests": {
+    "groups": 100,
+    "cold_paints": 2922
+  },
+  "build_verification": "tools/verify.py release and debug",
+  "hardware_verification": "not_performed (no calculator, CEmu or TI-OS ROM in the release environment; four autotest.json CRCs remain UNVERIFIED)",
+  "zip_sha256_sidecar": "SoulFallCE-16.6.zip.sha256"
+}
