@@ -22,7 +22,15 @@ static const Theme themes[] = {
 _Static_assert(sizeof themes / sizeof themes[0] == ROOM_COUNT, "One theme per room");
 
 static void ground(const Theme *t) {
-    gfx_FillScreen(t->floor);
+    /* Fill only the walkable floor (x28..291, y37..207) instead of the
+       whole 320x240 screen. The rim strips below tile the edges, the HUD
+       band paints y0..22 and the footer y217..239 on this same full
+       frame, so a full-screen fill was writing about 31.6k pixels that
+       the frame, HUD and footer immediately covered again. Coverage
+       stays complete - floor rectangle, four rim strips, HUD and footer
+       together tile every screen pixel exactly once - and compare()'s
+       zero-byte guard fails the instant any gap appears. */
+    rect(28, 37, 264, 171, t->floor);
     /* Cover the exposed strips, not three nested solid fields. The HUD
        and footer will overwrite 0..22 and 217..239 respectively. */
     rect(0, 23, 320, 14, t->edge);

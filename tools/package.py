@@ -87,6 +87,10 @@ def main():
     # and archive write protocols, the failure matrix and the
     # restart-recovery simulations.
     files["docs/SAVE_RELIABILITY.md"] = Path("docs/SAVE_RELIABILITY.md").read_bytes()
+    # Phase 19: the optimisation report documents the profile-first
+    # method, the ground-fill change, the rejected candidates and the
+    # hardware-readiness audit.
+    files["docs/OPTIMISATION.md"] = Path("docs/OPTIMISATION.md").read_bytes()
     for name in ("NOTICE", "convbin", "GPL-3.0", "LGPL-3.0"):
         path = Path("licenses", name + ".txt")
         files[path.as_posix()] = path.read_bytes()

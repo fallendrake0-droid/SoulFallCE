@@ -203,7 +203,7 @@
             ]
         },
         "paused": {
-            "description": "Field pause menu: Resume, Map, Items, charm, Save, Go to title (six rows) [CRC pending recapture: layout changed in 5.2]",
+            "description": "Field pause menu: Resume, Map, Items, charm, Save, Go to title (six rows) [CRC UNVERIFIED: 00000000 placeholder, recapture only from a real ROM run; layout changed in 5.2]",
             "start": "vram2_start",
             "size": "vram_8_size",
             "expected_CRCs": [
@@ -211,7 +211,7 @@
             ]
         },
         "map": {
-            "description": "World map scene: seven nodes, connections, lights and objective [CRC pending recapture: needs a TI-OS ROM run]",
+            "description": "World map scene: eight nodes, connections, lights and objective [CRC UNVERIFIED: 00000000 placeholder, recapture only from a real ROM run]",
             "expected_CRCs": [
                 "00000000"
             ],
@@ -219,7 +219,7 @@
             "start": "vram2_start"
         },
         "mapBack": {
-            "description": "Pause menu after closing the map with the Map row selected [CRC pending recapture: needs a TI-OS ROM run]",
+            "description": "Pause menu after closing the map with the Map row selected [CRC UNVERIFIED: 00000000 placeholder, recapture only from a real ROM run]",
             "expected_CRCs": [
                 "00000000"
             ],
@@ -227,7 +227,7 @@
             "start": "vram_start"
         },
         "saveRow": {
-            "description": "Save highlighted after navigating through Items and charm [CRC pending recapture: layout changed in 5.2]",
+            "description": "Save highlighted after navigating through Items and charm [CRC UNVERIFIED: 00000000 placeholder, recapture only from a real ROM run; layout changed in 5.2]",
             "start": "vram_start",
             "size": "vram_8_size",
             "expected_CRCs": [
