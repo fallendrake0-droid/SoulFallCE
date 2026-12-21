@@ -10,7 +10,8 @@
 enum ArchiveStatus {
     ARCHIVE_MISSING,   /* Both copies absent: a genuinely empty archive. */
     ARCHIVE_READY,     /* Both copies valid. */
-    ARCHIVE_RECOVERED, /* One valid copy; the other is damaged or absent. */
+    ARCHIVE_RECOVERED, /* One valid copy; the other is damaged, absent
+                          or unreadable. Reads work; writes repair it. */
     ARCHIVE_DAMAGED,   /* Records exist but none is usable. Fail closed. */
     ARCHIVE_IO_ERROR   /* Uncertain I/O or an unsafe copy ordering. */
 };

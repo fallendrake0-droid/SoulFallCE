@@ -290,17 +290,17 @@ cost).
 
 All numbers from this tree, measured on the host:
 
-| Item | Phase 16 | Phase 17 | Budget |
-|---|---|---|---|
-| release .8xp | 29,787 B | **30,574 B** (sha256 `ecc1e034…`) | ≤30,500 preferred / 31,200 hard |
-| debug .8xp (uncompressed) | 58,131 B | **59,451 B** (sha256 `67d2d83b…`) | ≤59,500 |
-| .text | 0x92EB | **0x9648** (38,472) | — |
-| .rodata | 0x487D | **0x4A48** (19,016) | — |
-| .bss | 0x17D (381) | **0x180 (384)** | ≤381 preferred / 400 hard |
-| max frame | 52 (save_write) | **52 (save_write)** | ≤52 hard |
-| groups | 79 (58+21) | **88 (65+23)** | ≥87 |
-| cold paints | 2,854 | **2,916** | — |
-| fanalyzer | 15 files × O1,O2 | **15 files × O1,O2 clean** | clean |
+| Item | Phase 16 | Phase 17 | Phase 18 | Budget |
+|---|---|---|---|---|
+| release .8xp | 29,787 B | 30,574 B (sha256 `ecc1e034…`) | **30,568 B** (sha256 `31a12192…`) | ≤30,500 preferred / 31,200 hard |
+| debug .8xp (uncompressed) | 58,131 B | 59,451 B (sha256 `67d2d83b…`) | **59,453 B** (sha256 `82d2c77e…`) | ≤59,500 |
+| .text | 0x92EB | 0x9648 (38,472) | **0x9647** (38,471) | — |
+| .rodata | 0x487D | 0x4A48 (19,016) | **0x4A4B** (19,019) | — |
+| .bss | 0x17D (381) | 0x180 (384) | **0x180 (384)** | ≤381 preferred / 400 hard |
+| max frame | 52 (save_write) | 52 (save_write) | **52 (save_write)** | ≤52 hard |
+| groups | 79 (58+21) | 88 (65+23) | **100 (76+24)** | ≥96 |
+| cold paints | 2,854 | 2,916 | **2,922** | — |
+| fanalyzer | 15 files × O1,O2 | 15 files × O1,O2 clean | **16 files × O1,O2 clean** | clean |
 
 Release sits 74 B over the preferred line and 626 B under the hard
 cap; the overage is the state boards, the six follow-ups, the six

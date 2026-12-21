@@ -2297,11 +2297,65 @@ static void strike_alignment(void) {
     puts("ok: strike stripe exactly matches the perfect window with symmetric bands");
 }
 
+/* Phase 18: the title's passive checkpoint status. The hint line at
+   y76 switches between the version (LILAC) and a passive message
+   (PEACH) for damaged / recovered / unreadable storage, and the
+   Continue row only lights (IVORY) when a verified Player exists —
+   otherwise it reads dim (HAZE). */
+static void save_status_view(void) {
+    start();
+    press(0); /* boot -> title */
+
+    /* Empty machine: version line, Continue dim. */
+    game.save_state = MISSING;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(LILAC, 177, 76, 300, 84) > 10);   /* version line */
+    assert(box_count(PEACH, 177, 76, 300, 84) == 0);   /* no message */
+    assert(box_count(HAZE, 197, 113, 270, 125) > 10);  /* Continue dim */
+
+    /* A verified save lights Continue and keeps the version line. */
+    game.save_state = READY;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(IVORY, 197, 113, 270, 125) > 10); /* Continue lit */
+    assert(box_count(HAZE, 197, 113, 270, 125) == 0);
+    assert(box_count(LILAC, 177, 76, 300, 84) > 10);
+
+    /* Recovered storage: passive message, Continue still lit. */
+    game.save_state = RECOVERED;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(PEACH, 177, 76, 300, 84) > 10);   /* Backup found */
+    assert(box_count(IVORY, 197, 113, 270, 125) > 10);
+    assert(box_count(LILAC, 177, 76, 300, 84) == 0);
+
+    /* An I/O failure: "Save unreadable", never the version line and
+       never a lit Continue. */
+    game.save_state = IO_ERROR;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(PEACH, 177, 76, 300, 84) > 10);   /* Save unreadable */
+    assert(box_count(LILAC, 177, 76, 300, 84) == 0);
+    assert(box_count(HAZE, 197, 113, 270, 125) > 10);  /* Continue dim */
+
+    /* Damaged storage: message plus dim, same shape as IO_ERROR. */
+    game.save_state = DAMAGED;
+    game.redraw = FULL;
+    paint();
+    assert(box_count(PEACH, 177, 76, 300, 84) > 10);   /* Save damaged */
+    assert(box_count(HAZE, 197, 113, 270, 125) > 10);
+
+    compare();
+    puts("ok: passive save status line, dim Continue, version only when no message");
+}
+
 int main(void) {
     assets();
     counter();
     menus();
     gallery_view();
+    save_status_view();
     atlas_view();
     journal_view();
     shoal_map_journal();

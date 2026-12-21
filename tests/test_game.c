@@ -9,6 +9,17 @@
 
 void test_save(void);
 void test_archive(void);
+void harness_selftest(void);
+void checkpoint_serial_matrix(void);
+void checkpoint_torn_writes(void);
+void archive_torn_writes(void);
+void slot_failure_matrix(void);
+void archive_serial_matrix(void);
+void player_validation_sweep(void);
+void restart_recovery(void);
+void api_contract(void);
+void checkpoint_archive_independence(void);
+void storage_status_ui(void);
 void test_engine(void);
 void shoal_save(void);
 void resonance_save(void);
@@ -3949,6 +3960,17 @@ static void story_readonly(void) {
 }
 
 int main(void) {
+    harness_selftest();
+    checkpoint_serial_matrix();
+    checkpoint_torn_writes();
+    archive_torn_writes();
+    slot_failure_matrix();
+    archive_serial_matrix();
+    player_validation_sweep();
+    restart_recovery();
+    api_contract();
+    checkpoint_archive_independence();
+    storage_status_ui();
     test_save();
     test_archive();
     test_progress();

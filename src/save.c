@@ -106,11 +106,16 @@ static uint8_t read_slot(uint8_t index, Slot *slot) {
 }
 
 /* A NULL target requests a read only. Otherwise return the safe slot to
-   write next, preferring a missing slot if neither record is usable. */
+   write next, preferring a missing slot if neither record is usable.
+   Phase 18: one good copy is enough to read (RECOVERED); any uncertain
+   read that leaves nothing usable, and every uncertain read when a
+   write is requested, fails closed as READ_FAILED — the archive's
+   rule, so "damaged" is never claimed on I/O evidence alone. */
 static uint8_t latest(Slot *slot, uint8_t *target) {
     Slot other;
     uint8_t a = read_slot(0, slot), b = read_slot(1, &other);
-    if (target && (a == READ_FAILED || b == READ_FAILED)) return READ_FAILED;
+    if ((a == READ_FAILED || b == READ_FAILED) &&
+        (target || (a != READY && b != READY))) return READ_FAILED;
     if (a != READY && b != READY) {
         if (target) *target = a != MISSING && b == MISSING;
         return a == MISSING && b == MISSING ? MISSING : DAMAGED;
@@ -126,17 +131,21 @@ static uint8_t latest(Slot *slot, uint8_t *target) {
 uint8_t save_load(Player *out) {
     Slot slot;
     uint8_t state = latest(&slot, NULL);
-    if (out && state >= READY) decode(out, slot.data);
+    /* Phase 18: an uncertain read is its own status, never DAMAGED,
+       and never decodes unverified bytes into the caller's Player. */
+    if (state == READ_FAILED) return IO_ERROR;
+    if (out && save_usable(state)) decode(out, slot.data);
     return state;
 }
 
 bool save_write(const Player *p) {
     Slot previous, next;
     uint8_t index;
-    if (!valid(p)) return false;
+    if (!p || !valid(p)) return false;
     uint8_t state = latest(&previous, &index);
     if (state == READ_FAILED) return false;
-    encode(next.data, p, state >= READY ? previous.data[SEQUENCE] + 1 : 0);
+    encode(next.data, p, save_usable(state)
+                             ? (uint8_t)(previous.data[SEQUENCE] + 1) : 0);
     /* Compare only player bytes: the serial and its CRC have changed.
        A recovered record still needs a write to repair the other copy. */
     if (state == READY && !memcmp(next.data + PAYLOAD, previous.data + PAYLOAD, CRC - PAYLOAD))

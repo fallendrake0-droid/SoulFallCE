@@ -142,6 +142,14 @@ are ordered by that sequence.
   records from 8.2–10.2 (mask `0x1f`) and six-ending records from
   11.2–13.2 (mask `0x3f`) load unchanged with no migration.
 
+**Phase 18 (16.4):** the player checkpoint now follows these exact
+rules too — an uncertain read is reported as an I/O error (never
+`DAMAGED`), a write fails closed before touching storage, and only a
+verified `READY`/`RECOVERED` record is ever decoded into the Player.
+No byte of either record changed; the full audit, the failure matrix
+and the restart simulations are in
+[SAVE_RELIABILITY.md](SAVE_RELIABILITY.md).
+
 ## Why the save format stays version 1
 
 The archive deliberately lives outside the checkpoint record: adding it

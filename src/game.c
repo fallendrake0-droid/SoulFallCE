@@ -22,7 +22,9 @@ void screen(uint8_t scene) {
 void title_screen(void) {
     screen(TITLE);
     game.save_state = save_load(NULL);
-    game.row = game.save_state >= READY;
+    /* Phase 18: only READY and RECOVERED carry a usable Player, so
+       only they light Continue — IO_ERROR must never decode or load. */
+    game.row = save_usable(game.save_state);
     /* The pause chain ends at the title: no stale resume target may
        make a later scene injection (for example the journal) look like
        it came from the field route. */
@@ -77,12 +79,15 @@ static void title_step(uint8_t press) {
     case 0: new_game(); introduction(); break;
     case 1:
         game.save_state = save_load(&game.p);
-        if (game.save_state >= READY) {
+        if (save_usable(game.save_state)) {
             /* A loaded game has no facing history: start south, idle. */
             game.facing = SOUTH;
             screen(FIELD);
         } else {
-            game.notice = game.save_state == DAMAGED ? "Save damaged" : "No save yet";
+            /* Phase 18: DAMAGED and IO_ERROR speak through the title's
+               own status line (draw_title derives both from save_state);
+               only genuinely empty storage says "No save yet" here. */
+            game.notice = game.save_state == MISSING ? "No save yet" : NULL;
             game.redraw = MOTION;
         }
         break;

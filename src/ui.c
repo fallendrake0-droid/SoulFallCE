@@ -69,7 +69,8 @@ bool option(int x, uint8_t y, int w, const char *s, uint8_t row) {
         gfx_HorizLine_NoClip((unsigned)(x + 6), y + 9, 9);
     } else {
         if (game.redraw != FULL) rect(x, y, w, 20, NIGHT);
-        if (game.scene == TITLE && row == 1 && game.save_state < READY) color = HAZE;
+        if (game.scene == TITLE && row == 1 && !save_usable(game.save_state))
+            color = HAZE;
         /* Gallery rows without their ending read as locked. */
         if (game.scene == GALLERY && !(game.archive_mask & (uint8_t)(1u << row)))
             color = HAZE;
@@ -257,6 +258,14 @@ static void hint(Menu *old, uint8_t y, uint8_t color, const char *s) {
     center(title_hint ? 238 : 160, y, color, s);
 }
 
+/* Phase 18: the title's passive checkpoint status — one copy of each
+   message, used only here; NULL means show the version line. */
+static const char *state_hint(uint8_t state) {
+    return state == DAMAGED ? "Save damaged" :
+           state == RECOVERED ? "Backup found" :
+           state == IO_ERROR ? "Save unreadable" : NULL;
+}
+
 void draw_title(Menu *old) {
     static const char *const entries[] = {"New Game", "Continue", "Options", "Credits", "Engine test"};
     _Static_assert(sizeof entries / sizeof entries[0] == GALLERY_ROW, "Missing title entry");
@@ -287,9 +296,7 @@ void draw_title(Menu *old) {
         }
         option(177, 89 + 20 * i, 122, label, i);
     }
-    const char *notice = game.notice;
-    if (!notice && game.save_state == DAMAGED) notice = "Save damaged";
-    if (!notice && game.save_state == RECOVERED) notice = "Backup found";
+    const char *notice = game.notice ? game.notice : state_hint(game.save_state);
     /* The menu now reaches y208, so the hint line sits above it on the
        horizon band where no menu or artwork pixel is drawn. */
     hint(old, 76, notice ? PEACH : LILAC, notice ? notice : "SoulFallCE  " SF_VERSION);
